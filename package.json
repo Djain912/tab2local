@@ -1,0 +1,35 @@
+{
+  "name": "peekfile",
+  "version": "0.1.0",
+  "description": "A pull request for your local folder: AI chats read and propose, you approve.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "peekfile": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc && node -e \"fs.copyFileSync('src/http/style.css','dist/http/style.css')\"",
+    "check": "tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "diff": "10.0.1",
+    "oidc-provider": "9.16.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "24.19.5",
+    "@types/oidc-provider": "9.16.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

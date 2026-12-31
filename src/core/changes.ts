@@ -1,0 +1,199 @@
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+import { countLines, DIFF_MS, diffFiles } from './diff.ts';
+import { listFolders } from './folders.ts';
+import { type Folder, PeekError, resolvePath } from './pathguard.ts';
+import { readText } from './read.ts';
+import { HIDDEN } from './risks.ts';
+import { type Store, transaction } from './store.ts';
+import { decodeText, encodeText, sha256 } from './text.ts';
+
+export type Status = 'pending' | 'applying' | 'applied' | 'undoing' | 'undone' | 'rejected' | 'conflicted' | 'discarded' | 'expired' | 'failed';
+
+export interface ChangeFile {
+  n: number;
+  path: string;
+  /** Real path of the shared folder when this was proposed. */
+  root: string;
+  /** Null for a new file. */
+  old: Buffer | null;
+  new: Buffer;
+  /** First folder that had to be created for this file, as `alias/path`. */
+  made_dir: string | null;
+}
+
+export interface ChangeSummary {
+  id: string;
+  title: string;
+  status: Status;
+  note: string;
+  created_at: number;
+  closed_at: number | null;
+  files: { path: string; is_new: boolean; added: number; removed: number }[];
+}
+
+export interface FileProposal {
+  path: string;
+  base_sha256: string | null;
+  edits?: { old_text: string; new_text: string }[] | undefined;
+  content?: string | undefined;
+}
+
+export const MAX_FILES = 10;
+export const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_PENDING = 20;
+/** What a person can review, and a browser can show, as one page. */
+const MAX_DIFF_LINES = 20_000;
+const MAX_DIFF_CHARS = 2_000_000;
+export const EXPIRES_MS = 24 * 60 * 60 * 1000;
+const HISTORY_MS = 30 * EXPIRES_MS;
+
+/** Applies edits that all refer to the text as it was read, so their order does not matter. */
+function applyEdits(text: string, edits: { old_text: string; new_text: string }[]): string {
+  const spots = edits.map(({ old_text, new_text }, i) => {
+    const start = text.indexOf(old_text);
+    if (start === -1) throw new PeekError(`edit ${i + 1}: old_text was not found. Copy it exactly from read_file, with its spaces.`);
+    if (text.indexOf(old_text, start + 1) !== -1) throw new PeekError(`edit ${i + 1}: old_text appears more than once. Add surrounding lines to make it unique.`);
+    return { start, end: start + old_text.length, new_text, number: i + 1 };
+  });
+  spots.sort((a, b) => a.start - b.start);
+  let out = '';
+  let at = 0;
+  for (const [i, spot] of spots.entries()) {
+    if (spot.start < at) throw new PeekError(`edits ${spots[i - 1]!.number} and ${spot.number} overlap. Merge them into one edit.`);
+    out += text.slice(at, spot.start) + spot.new_text;
+    at = spot.end;
+  }
+  return out + text.slice(at);
+}
+
+function prepare(folders: Folder[], file: FileProposal, deadline: number) {
+  const at = resolvePath(folders, file.path);
+  if (at.folder.mode !== 'propose') {
+    throw new PeekError(`the folder "${at.folder.alias}" is read-only. The user can allow proposals by running "peekfile share" on it again with --propose.`);
+  }
+  if ((file.edits === undefined) === (file.content === undefined)) throw new PeekError('give either edits or content, not both.');
+  if ([file.content, ...(file.edits ?? []).map((e) => e.new_text)].some((s) => s && (!s.isWellFormed() || s.includes('\0')))) {
+    throw new PeekError('the new text has characters that cannot be stored as UTF-8 text.');
+  }
+
+  let old: Buffer | null = null;
+  let next: Buffer;
+  if (file.base_sha256 === null) {
+    if (at.stats) throw new PeekError('it already exists. Read it, then send its sha256 as base_sha256.');
+    if (file.content === undefined) throw new PeekError('a new file needs content, not edits.');
+    if (at.shown.search(HIDDEN) !== -1) throw new PeekError('the name of a new file cannot have invisible characters.');
+    if (at.shown.includes('/.peekfile-')) throw new PeekError('names that start with ".peekfile-" are kept for temporary files.');
+    next = Buffer.from(file.content, 'utf8');
+  } else {
+    const current = readText(folders, file.path, MAX_FILE_BYTES);
+    old = current.bytes;
+    if (sha256(old) !== file.base_sha256.toLowerCase()) throw new PeekError('the file changed since you read it. Read it again.');
+    const lf = (s: string) => (current.eol === 'mixed' ? s : s.replaceAll('\r\n', '\n'));
+    const text = file.content ?? applyEdits(current.text, file.edits!.map((e) => ({ old_text: lf(e.old_text), new_text: lf(e.new_text) })));
+    next = encodeText(text, current);
+    if (next.equals(old)) throw new PeekError('this would leave the file exactly as it is.');
+  }
+  if (next.length > MAX_FILE_BYTES) throw new PeekError('the result is larger than 1 MB.');
+  if (!decodeText(next)) throw new PeekError('the result is not text.');
+  return { path: at.shown, key: at.real.toLowerCase(), root: at.folder.path, old, next, ...countLines(diffFiles(old, next, Math.max(0, deadline - Date.now()))) };
+}
+
+/** Stores a proposal. Nothing in a shared folder is touched. */
+export function propose(store: Store, title: string, proposals: FileProposal[]): ChangeSummary {
+  const folders = listFolders(store);
+  const problems: string[] = [];
+  const files: ReturnType<typeof prepare>[] = [];
+  const deadline = Date.now() + DIFF_MS;
+  for (const proposal of proposals) {
+    try {
+      const file = prepare(folders, proposal, deadline);
+      if (files.some((other) => other.key === file.key)) throw new PeekError('it is listed twice. Put all edits for one file in one entry.');
+      const under = (a: string, b: string) => a.startsWith(b + path.sep);
+      if (files.some((other) => under(other.key, file.key) || under(file.key, other.key))) throw new PeekError('another file of this change needs the same name for a folder.');
+      files.push(file);
+    } catch (error) {
+      if (!(error instanceof PeekError)) throw error;
+      problems.push(`${proposal.path}: ${error.message}`);
+    }
+    const total = (key: 'added' | 'removed' | 'chars') => files.reduce((sum, f) => sum + f[key], 0);
+    if (total('added') + total('removed') > MAX_DIFF_LINES || total('chars') > MAX_DIFF_CHARS) {
+      throw new PeekError('Nothing was proposed. This changes too much to review at once. Split it into smaller changes.');
+    }
+  }
+  if (problems.length > 0) throw new PeekError(`Nothing was proposed.\n${problems.join('\n')}`);
+
+  const id = randomBytes(6).toString('hex');
+  tidy(store);
+  transaction(store, () => {
+    const { waiting } = store.db.prepare("SELECT count(*) AS waiting FROM changes WHERE status = 'pending'").get() as { waiting: number };
+    if (waiting >= MAX_PENDING) throw new PeekError(`${waiting} changes are already waiting. Ask the user to review them, or discard some.`);
+    store.db.prepare("INSERT INTO changes (id, title, status, created_at) VALUES (?, ?, 'pending', ?)").run(id, title, Date.now());
+    const insert = store.db.prepare('INSERT INTO change_files (change_id, n, path, root, old, new, added, removed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    files.forEach((f, n) => insert.run(id, n, f.path, f.root, f.old, f.next, f.added, f.removed));
+  });
+  return getChange(store, id);
+}
+
+/** Expires old proposals, forgets history after 30 days, and drops the text of proposals nobody decided on, or an AI could fill the disk with them. */
+export function tidy({ db }: Store): void {
+  const now = Date.now();
+  db.prepare("UPDATE changes SET status = 'expired', closed_at = ? WHERE status = 'pending' AND created_at < ?").run(now, now - EXPIRES_MS);
+  db.prepare("DELETE FROM changes WHERE closed_at < ? AND status NOT IN ('pending', 'applying', 'undoing')").run(now - HISTORY_MS);
+  db.exec(`UPDATE change_files SET new = x'', old = iif(old IS NULL, NULL, x'')
+    WHERE length(new) + ifnull(length(old), 0) > 0 AND change_id IN (SELECT id FROM changes WHERE status IN ('discarded', 'expired'))`);
+}
+
+function withFiles({ db }: Store, rows: unknown[]): ChangeSummary[] {
+  const files = db.prepare('SELECT path, old IS NULL AS is_new, added, removed FROM change_files WHERE change_id = ? ORDER BY n');
+  return (rows as Omit<ChangeSummary, 'files'>[]).map((row) => ({
+    ...row,
+    files: (files.all(row.id) as unknown as ChangeSummary['files']).map((f) => ({ ...f, is_new: Boolean(f.is_new) })),
+  }));
+}
+
+export function getChange(store: Store, id: string): ChangeSummary {
+  tidy(store);
+  const [change] = withFiles(store, store.db.prepare('SELECT * FROM changes WHERE id = ?').all(id));
+  if (!change) throw new PeekError(`There is no change "${id}". Changes are forgotten after 30 days.`);
+  return change;
+}
+
+export function listWaiting(store: Store): ChangeSummary[] {
+  tidy(store);
+  return withFiles(store, store.db.prepare("SELECT * FROM changes WHERE status IN ('pending', 'applying', 'undoing') ORDER BY created_at").all());
+}
+
+export function listHistory(store: Store, offset: number, limit: number): ChangeSummary[] {
+  tidy(store);
+  const rows = store.db.prepare("SELECT * FROM changes WHERE status NOT IN ('pending', 'applying', 'undoing') ORDER BY closed_at DESC, id LIMIT ? OFFSET ?");
+  return withFiles(store, rows.all(limit, offset));
+}
+
+export function changeFiles({ db }: Store, id: string): ChangeFile[] {
+  const buffer = (data: unknown) => (data === null ? null : Buffer.from(data as Uint8Array));
+  return db
+    .prepare('SELECT n, path, root, old, new, made_dir FROM change_files WHERE change_id = ? ORDER BY n')
+    .all(id)
+    .map((row) => ({ ...(row as unknown as ChangeFile), old: buffer(row.old), new: buffer(row.new)! }));
+}
+
+/** Covers everything an approval stands for: what is written, where, and over which version. */
+export function changeHash(files: ChangeFile[]): string {
+  return sha256(JSON.stringify(files.map((f) => [f.path, f.root, f.old && sha256(f.old), sha256(f.new)])));
+}
+
+/** Moves a change to a new status only if it is still in the expected one. */
+export function moveStatus({ db }: Store, id: string, from: Status, to: Status, note = ''): boolean {
+  const open = to === 'pending' || to === 'applying' || to === 'undoing';
+  const result = db.prepare('UPDATE changes SET status = ?, note = ?, closed_at = ? WHERE id = ? AND status = ?').run(to, note, open ? null : Date.now(), id, from);
+  return result.changes === 1;
+}
+
+/** Closes a waiting change without touching any file. */
+export function closePending(store: Store, id: string, to: 'rejected' | 'discarded'): void {
+  if (!moveStatus(store, id, 'pending', to)) {
+    throw new PeekError(`This change is no longer waiting: it is ${getChange(store, id).status}.`);
+  }
+  tidy(store);
+}

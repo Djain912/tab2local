@@ -1,0 +1,27 @@
+# PeekFile
+
+Local MCP file bridge. The AI reads and proposes; only the user applies. See PLAN.md, and docs/DECISIONS.md for where the code differs from it.
+
+## Rules that never bend
+- src/mcp and src/http/public must not import src/core/apply. A test enforces this.
+- Every file access goes through core/pathguard.
+- No tool that runs commands, deletes files or makes network requests.
+- Review routes are never served by the public listener.
+- Escape all file content in HTML. No JavaScript in review pages.
+- Never log file content, tokens, keys or pairing codes.
+- Never commit secrets. Copy no code from PolyForm or unlicensed repositories.
+
+## How to work
+- One phase at a time. Stop at the exit tests and report.
+- Security tests first for pathguard, sign-in and apply.
+- SDK v2 and oidc-provider: read the types in node_modules before writing calls.
+- Ask before adding a dependency.
+- Run tests on Windows.
+- Record decisions and failed spikes in docs/DECISIONS.md.
+
+## Commands
+- `node src/cli.ts <command>` runs the sources directly. Set PEEKFILE_HOME to keep test data apart from real data.
+- `npm test` runs everything. `npm run check` checks types, tests included.
+- `npm run build`, then `PEEKFILE_CLI=dist/cli.js npx vitest run test/e2e`, tests the built copy.
+- `node src/cli.ts start --url http://127.0.0.1:8765` runs the public server without a tunnel, for tests on this computer.
+- Tests that need a shareable folder use tempDir(), because folders in AppData, and so in TEMP, cannot be shared.

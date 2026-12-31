@@ -1,0 +1,106 @@
+# PeekFile
+
+AI chats can read the folders you share and propose changes to them. You see each change as a diff. Nothing on disk changes until you approve it, and you can undo it afterwards.
+
+It works with AI apps on your computer, such as Claude Code and Claude Desktop, and with chat websites that accept custom connectors, such as claude.ai and ChatGPT. It needs Node.js 24 or later.
+
+## Set up
+
+PeekFile is not on npm yet. In this folder:
+
+```
+npm install
+npm run build
+npm install -g .
+```
+
+Share a folder. Without `--propose`, the AI can only read it.
+
+```
+peekfile share "C:\Users\me\Documents\Notes" --as notes --propose
+```
+
+Connect your AI app. This prints the command for Claude Code and the settings for Claude Desktop:
+
+```
+peekfile connect
+```
+
+Open the review page and leave it running:
+
+```
+peekfile review
+```
+
+Then ask the AI something like "Read notes/todo.md and suggest a better order". Its suggestion appears on the review page.
+
+## Use it from a chat website
+
+Chat websites reach your computer over the internet, so this needs a tunnel. These steps use [Tailscale Funnel](https://tailscale.com/kb/1223/funnel). Requests stay encrypted until they arrive on your computer.
+
+1. Install Tailscale, sign in, and run this once. It shows your public address, which ends in `.ts.net`:
+
+   ```
+   tailscale funnel --bg 8765
+   ```
+
+2. Start PeekFile with that address. Next time, `peekfile start` is enough:
+
+   ```
+   peekfile start --url https://my-pc.example.ts.net
+   ```
+
+3. In the chat app, add a custom connector with the address that `peekfile start` shows. It ends in `/mcp`.
+4. The app opens a sign-in page that asks for a pairing code. Press "New pairing code" under Apps on the review page, or run `peekfile pair`, and type the code.
+
+You approve changes on this computer, not in the chat. The review page is never on the internet.
+
+These apps can sign in: Claude, ChatGPT, Mistral, Perplexity, Grok, and programs on your own computer. Others are refused.
+
+To cut access, press Disconnect under Apps, or run `peekfile revoke --all`. To take the computer off the internet, stop `peekfile start` and run `tailscale funnel reset`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `peekfile share <folder> [--as <name>] [--propose]` | Shares a folder. Run it again to change between read-only and `--propose` |
+| `peekfile unshare <name>` | Stops sharing. Takes effect at once |
+| `peekfile folders` | Lists shared folders |
+| `peekfile review [--port <n>] [--no-open]` | Opens the review page |
+| `peekfile undo <change-id>` | Undoes a change without the review page |
+| `peekfile connect` | Shows how to connect an AI app on this computer |
+| `peekfile start [--url <address>]` | Lets chat websites connect, and opens the review page |
+| `peekfile pair` | Makes a pairing code. It works once and for two minutes |
+| `peekfile revoke [<site> \| --all]` | Lists connected chat websites, or cuts their access |
+
+## What happens to a change
+
+- A proposal waits for 24 hours, then expires.
+- If a file changed after the AI read it, the proposal is a conflict and nothing is written.
+- A change to several files is applied completely, or rolled back. It is not one atomic step: for a moment, some files are new and some are old. If the computer crashes at that point, PeekFile puts the originals back the next time the review page starts.
+- Undo works only while the files are exactly as they were applied, so it never overwrites later work.
+- Line endings and byte order marks are kept.
+
+## What the AI cannot do
+
+It cannot write, delete, run commands or use the network through PeekFile. It cannot open files whose names suggest secrets (`.env`, `*.pem`, `id_rsa`, `.git`, `credentials*` and similar) or whose content looks like a private key or a known access token. It cannot follow a link out of a shared folder.
+
+## What PeekFile does not protect you from
+
+- Everything the AI reads is sent to its provider.
+- Another tool in the same chat could pass that content on. Share narrow folders.
+- If your AI app has its own file or shell tools, those do not go through PeekFile.
+- An approval you did not read applies the change. Files that can run code are marked and shown first.
+- While the tunnel is on, anyone can reach the sign-in page. A stranger needs a pairing code to get further. Never type one unless you started the connection yourself.
+- Secret detection works from names and known patterns. It will miss a password in an ordinary text file.
+- Programs already running under your account can do anything you can. Do not share folders that untrusted programs write to.
+
+## Your data
+
+PeekFile keeps its data in `.peekfile` in your user folder, or in `PEEKFILE_HOME` if you set it. That includes the old and new content of every proposed file, for 30 days after you decide on it. The text of a withdrawn or expired change is deleted at once. It also keeps which chat websites are connected; their tokens are stored only as hashes. `audit.log` there records each action with its time, paths and result, and never file content.
+
+One limit on Windows: an approved file is replaced by a new one that gets the permissions of its folder. If you gave a single file special permissions, set them again.
+
+## Development
+
+See `CLAUDE.md` for the rules, `PLAN.md` for the plan and `docs/DECISIONS.md` for what was decided and why.

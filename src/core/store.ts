@@ -1,0 +1,83 @@
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+export interface Store {
+  dir: string;
+  db: DatabaseSync;
+}
+
+/**
+ * Not in AppData: Windows gives packaged apps such as Claude Desktop a private copy of what they
+ * write there, so the review page would never see proposals made from that app.
+ */
+export const defaultDataDir = () => path.resolve(process.env.PEEKFILE_HOME || path.join(homedir(), '.peekfile'));
+
+export function openStore(dir: string): Store {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path.join(dir, 'peekfile.db'), { timeout: 5000 });
+  db.exec(`
+    PRAGMA auto_vacuum = FULL;
+    PRAGMA foreign_keys = ON;
+    BEGIN IMMEDIATE;
+    CREATE TABLE IF NOT EXISTS folders (
+      alias TEXT PRIMARY KEY,
+      path  TEXT NOT NULL,
+      mode  TEXT NOT NULL CHECK (mode IN ('read', 'propose'))
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS changes (
+      id         TEXT PRIMARY KEY,
+      title      TEXT NOT NULL,
+      status     TEXT NOT NULL,
+      note       TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      closed_at  INTEGER
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS change_files (
+      change_id TEXT NOT NULL REFERENCES changes (id) ON DELETE CASCADE,
+      n         INTEGER NOT NULL,
+      path      TEXT NOT NULL,
+      root      TEXT NOT NULL,
+      old       BLOB,
+      new       BLOB NOT NULL,
+      added     INTEGER NOT NULL,
+      removed   INTEGER NOT NULL,
+      made_dir  TEXT,
+      PRIMARY KEY (change_id, n)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS auth (
+      model      TEXT NOT NULL,
+      key        TEXT NOT NULL,
+      payload    TEXT NOT NULL,
+      grant_id   TEXT,
+      uid        TEXT,
+      expires_at INTEGER NOT NULL,
+      PRIMARY KEY (model, key)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS auth_by_age ON auth (model, expires_at, key);
+    CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+    COMMIT;
+  `);
+  return { dir, db };
+}
+
+export function transaction<T>({ db }: Store, run: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = run();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export function getMeta({ db }: Store, key: string): string | undefined {
+  return db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value as string | undefined;
+}
+
+export function setMeta({ db }: Store, key: string, value: string): void {
+  db.prepare('INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value);
+}

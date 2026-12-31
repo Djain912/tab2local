@@ -1,0 +1,61 @@
+import { realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { badName, type Folder, isInside, PeekError } from './pathguard.ts';
+import type { Store } from './store.ts';
+
+export function listFolders({ db }: Store): Folder[] {
+  return db.prepare('SELECT alias, path, mode FROM folders ORDER BY alias').all() as unknown as Folder[];
+}
+
+function realOrNull(dir: string | undefined): string | null {
+  try {
+    return dir ? realpathSync.native(dir) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Shares a folder, or changes the mode of one that is already shared. Messages here go to the user, so they may hold paths. */
+export function shareFolder(store: Store, input: string, alias: string | undefined, mode: Folder['mode']): Folder {
+  const real = realOrNull(path.resolve(input));
+  if (!real) throw new PeekError(`There is no folder at ${path.resolve(input)}.`);
+  if (!statSync(real).isDirectory()) throw new PeekError(`${real} is a file. Share the folder that holds it.`);
+  if (real.startsWith('\\\\')) throw new PeekError('Network folders cannot be shared: replacing files safely is not guaranteed there.');
+
+  const { env } = process;
+  const home = homedir();
+  const system = [path.join(home, 'AppData'), env.APPDATA, env.LOCALAPPDATA, env.SystemRoot, env.ProgramFiles, env['ProgramFiles(x86)'], env.ProgramData, store.dir]
+    .concat(process.platform === 'win32' ? [] : ['/etc', '/usr', '/boot', '/dev', '/proc', '/sys'])
+    .map(realOrNull)
+    .filter((dir) => dir !== null);
+  const tooWide = [...system, realOrNull(home)].some((dir) => dir && isInside(real, dir));
+  if (real === path.parse(real).root || tooWide) {
+    throw new PeekError(`${real} is too broad: it holds system files, app data or your whole user folder. Share a folder inside it.`);
+  }
+  if (system.some((dir) => isInside(dir, real))) throw new PeekError(`${real} belongs to Windows, an app or PeekFile itself, so it cannot be shared.`);
+  if (real.split(path.sep).some((part) => /^\.(ssh|aws|azure|gnupg|git|kube|docker)$/i.test(part))) {
+    throw new PeekError(`${real} is where keys or repository internals are kept, so it cannot be shared.`);
+  }
+
+  const folders = listFolders(store);
+  const same = folders.find((f) => f.path.toLowerCase() === real.toLowerCase());
+  const name = (alias ?? same?.alias ?? path.basename(real).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[-_]+|-+$/g, '').slice(0, 32)).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(name) || badName(name)) {
+    throw new PeekError(`"${name}" cannot be used as a name. Choose one with --as, using letters, digits, "-" and "_".`);
+  }
+  if (same && same.alias !== name) throw new PeekError(`That folder is already shared as "${same.alias}". Run "peekfile unshare ${same.alias}" first to rename it.`);
+  if (!same) {
+    if (folders.some((f) => f.alias === name)) throw new PeekError(`"${name}" is already used for another folder. Choose a different name with --as.`);
+    const overlap = folders.find((f) => isInside(f.path, real) || isInside(real, f.path));
+    if (overlap) throw new PeekError(`That folder overlaps with "${overlap.alias}" (${overlap.path}), which is already shared. Unshare one of them first.`);
+  }
+  store.db.prepare('INSERT INTO folders VALUES (?, ?, ?) ON CONFLICT (alias) DO UPDATE SET mode = excluded.mode').run(name, real, mode);
+  return { alias: name, path: real, mode };
+}
+
+export function unshareFolder({ db }: Store, alias: string): void {
+  if (db.prepare('DELETE FROM folders WHERE alias = ?').run(alias.toLowerCase()).changes === 0) {
+    throw new PeekError(`No shared folder is called "${alias}". Run "peekfile folders" to see them.`);
+  }
+}

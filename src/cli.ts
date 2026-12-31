@@ -1,0 +1,232 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+// node:sqlite still prints a warning when it loads. It would be the first thing a user sees.
+const emitWarning = process.emitWarning;
+process.emitWarning = ((warning: string | Error, ...rest: never[]) => {
+  if (!String(warning).includes('SQLite is an experimental feature')) emitWarning(warning, ...rest);
+}) as typeof process.emitWarning;
+
+const HELP = `PeekFile: AI chats read your folders and propose changes. You approve them.
+
+  peekfile share <folder> [--as <name>] [--propose]
+                              share a folder, read-only unless you add --propose
+  peekfile unshare <name>     stop sharing a folder
+  peekfile folders            list shared folders
+  peekfile connect            show how to connect Claude Code or Claude Desktop
+  peekfile start [--url <https address>]
+                              let chat websites connect, and open the review page
+  peekfile pair               make the code that lets a chat website connect
+  peekfile revoke [<site> | --all]
+                              list connected chat websites, or cut their access
+  peekfile review [--port <n>] [--no-open]
+                              open the page where you approve changes (default port 8766)
+  peekfile undo <change-id>   put back the files of an applied change
+  peekfile stdio              MCP server for the AI app; the app starts this itself
+
+Data, including copies of changed files for 30 days, is kept in ~/.peekfile (or PEEKFILE_HOME).`;
+
+const { PeekError } = await import('./core/pathguard.ts');
+const { defaultDataDir, getMeta, openStore, setMeta } = await import('./core/store.ts');
+
+function openInBrowser(url: string): void {
+  const [command, ...args] =
+    process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', url] : [process.platform === 'darwin' ? 'open' : 'xdg-open', url];
+  spawn(command!, args, { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
+}
+
+async function review(port: number, open: boolean): Promise<void> {
+  const { createLogin, HOST, identity, startReview } = await import('./http/review.ts');
+  const store = openStore(defaultDataDir());
+  const isOurs = async (origin: string) => {
+    try {
+      const challenge = `?${randomUUID()}`;
+      const answer = await fetch(`${origin}/health${challenge}`, { signal: AbortSignal.timeout(2000), redirect: 'error' });
+      return (await answer.text()) === identity(store, challenge);
+    } catch {
+      return false;
+    }
+  };
+  const announce = (origin: string, running: boolean) => {
+    const link = origin + createLogin(store);
+    console.log(`${running ? 'The review page is already running.' : 'The review page is running. Press Ctrl+C to stop it.'}\n\n  ${link}\n\nThis link works once and for two minutes. Run "peekfile review" again for a new one.`);
+    if (open) openInBrowser(link);
+  };
+
+  const last = getMeta(store, 'review_url');
+  if (last && (await isOurs(last))) return announce(last, true);
+  try {
+    announce((await startReview(store, port)).origin, false);
+    // Started by "peekfile start": stop with it, however it ends.
+    process.on('disconnect', () => process.exit());
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    if (await isOurs(`http://${HOST}:${port}`)) return announce(`http://${HOST}:${port}`, true);
+    throw new PeekError(`Port ${port} is used by another program. Choose another one, for example: peekfile review --port ${port + 1}`);
+  }
+}
+
+function publicOrigin(url: string): string {
+  const { protocol, hostname, username, origin } = URL.parse(url) ?? {};
+  if (!username && (protocol === 'https:' || (protocol === 'http:' && hostname === '127.0.0.1'))) return origin!;
+  throw new PeekError('--url needs the public address of this computer. It starts with https:// and is the one your tunnel shows.');
+}
+
+async function start(url: string | undefined, publicPort: number, reviewPort: number, open: boolean): Promise<void> {
+  const { startPublic } = await import('./http/public.ts');
+  const store = openStore(defaultDataDir());
+  const origin = url === undefined ? getMeta(store, 'public_url') : publicOrigin(url);
+  if (!origin) {
+    throw new PeekError(`The first time, PeekFile needs the public address of this computer. With Tailscale:
+
+  tailscale funnel --bg ${publicPort}
+
+This shows an address. From then on, chat apps on the internet can reach PeekFile while it runs, and nothing else here. Then:
+
+  peekfile start --url https://<that address>`);
+  }
+  try {
+    await startPublic(store, publicPort, origin);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    throw new PeekError(`Port ${publicPort} is in use. Either "peekfile start" is already running, or another program has it. For another port, add --public-port ${publicPort + 1} and point the tunnel to it.`);
+  }
+  setMeta(store, 'public_url', origin);
+  console.log(`Chat websites can connect now. Add a connector with this address:
+
+  ${origin}/mcp
+
+When it asks for a pairing code, use Apps on the review page, or run "peekfile pair". Press Ctrl+C to stop.
+If the address does not open, the tunnel is off. With Tailscale: tailscale funnel --bg ${publicPort}
+`);
+
+  // The page that can change files runs in a process of its own, away from everything the internet can reach.
+  const args = [fileURLToPath(import.meta.url), 'review', '--port', String(reviewPort), ...(open ? [] : ['--no-open'])];
+  spawn(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+}
+
+function connect(): void {
+  const cli = fileURLToPath(import.meta.url);
+  // AI apps do not pass on environment variables, so a data folder set by one has to be in their settings.
+  const home = process.env.PEEKFILE_HOME && defaultDataDir();
+  const server = { command: process.execPath, args: [cli, 'stdio'], ...(home && { env: { PEEKFILE_HOME: home } }) };
+  console.log(`Claude Code: run this once.
+
+  claude mcp add --scope user peekfile${home ? ` --env "PEEKFILE_HOME=${home}"` : ''} -- "${process.execPath}" "${cli}" stdio
+
+Claude Desktop: open Settings > Developer > Edit Config, add this, and restart the app.
+
+${JSON.stringify({ mcpServers: { peekfile: server } }, null, 2)}
+
+If "mcpServers" is already in that file, add only the "peekfile" part to it.
+
+Chat websites, such as claude.ai or ChatGPT: run "peekfile start". It explains the rest.`);
+}
+
+async function main(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      as: { type: 'string' },
+      propose: { type: 'boolean', default: false },
+      port: { type: 'string', default: '8766' },
+      'public-port': { type: 'string', default: '8765' },
+      url: { type: 'string' },
+      all: { type: 'boolean', default: false },
+      'no-open': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+  const [command = 'help', target, extra] = positionals;
+  const need = (what: string) => {
+    if (!target || extra) throw new PeekError(`Usage: peekfile ${command} ${what}. A path with spaces needs quotes.`);
+    return target;
+  };
+  const portOf = (option: 'port' | 'public-port') => {
+    const port = Number(values[option]);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new PeekError(`--${option} needs a number from 1024 to 65535.`);
+    return port;
+  };
+  if (values.help || command === 'help') return console.log(HELP);
+
+  switch (command) {
+    case 'share': {
+      const { shareFolder } = await import('./core/folders.ts');
+      const folder = shareFolder(openStore(defaultDataDir()), need('<folder>'), values.as, values.propose ? 'propose' : 'read');
+      console.log(`Shared ${folder.path} as "${folder.alias}".`);
+      console.log(folder.mode === 'propose' ? 'The AI can read it and propose changes. Nothing changes until you approve.' : 'The AI can read it. To let it propose changes, run this again with --propose.');
+      console.log('Everything the AI reads there is sent to its provider.\n\nNext: "peekfile connect" shows how to connect your AI app, "peekfile review" opens the review page.');
+      return;
+    }
+    case 'unshare': {
+      const { unshareFolder } = await import('./core/folders.ts');
+      unshareFolder(openStore(defaultDataDir()), need('<name>'));
+      console.log(`"${target}" is no longer shared.`);
+      return;
+    }
+    case 'folders': {
+      const { listFolders } = await import('./core/folders.ts');
+      const folders = listFolders(openStore(defaultDataDir()));
+      if (folders.length === 0) console.log('No folder is shared. Share one with: peekfile share <folder>');
+      const width = Math.max(...folders.map((f) => f.alias.length));
+      for (const f of folders) console.log(`${f.alias.padEnd(width)}  ${f.mode.padEnd(7)}  ${f.path}`);
+      return;
+    }
+    case 'connect':
+      return connect();
+    case 'review':
+      return review(portOf('port'), !values['no-open']);
+    case 'start':
+      return start(values.url, portOf('public-port'), portOf('port'), !values['no-open']);
+    case 'pair': {
+      const { createPairingCode } = await import('./auth/pairing.ts');
+      console.log(`\n  ${createPairingCode(openStore(defaultDataDir()))}\n\nType this on the sign-in page. It works once and for two minutes.`);
+      return;
+    }
+    case 'revoke': {
+      const { listApps, revokeApps } = await import('./auth/apps.ts');
+      const { audit } = await import('./core/audit.ts');
+      const store = openStore(defaultDataDir());
+      if (!target && !values.all) {
+        const apps = listApps(store);
+        if (apps.length === 0) return console.log('No app is connected over the internet.');
+        for (const app of apps) console.log(`${app.site}  last seen ${new Date(app.lastSeen).toLocaleString()}`);
+        return console.log('\nTo cut the access of one: peekfile revoke <site>. Of all: peekfile revoke --all');
+      }
+      const count = revokeApps(store, values.all ? undefined : need('<site>'));
+      if (count === 0 && !values.all) throw new PeekError(`No connected app is from "${target}". "peekfile revoke" lists them.`);
+      audit(store.dir, { by: 'user', action: 'disconnect', on: [target ?? 'all'], result: 'ok' });
+      console.log(`Disconnected: ${count}. To connect again, an app needs a new pairing code.`);
+      return;
+    }
+    case 'undo': {
+      const { undo } = await import('./core/apply.ts');
+      const change = undo(openStore(defaultDataDir()), need('<change-id>'));
+      console.log(`${change.status === 'undone' ? 'Undone. These files are as they were before:' : change.note}\n${change.files.map((f) => `  ${f.path}`).join('\n')}`);
+      return;
+    }
+    case 'stdio': {
+      // This process answers the AI, so it must never load core/apply.
+      const { serveStdio } = await import('@modelcontextprotocol/server/stdio');
+      const { createServer } = await import('./mcp/server.ts');
+      const store = openStore(defaultDataDir());
+      serveStdio(() => createServer(store), { onerror: (error) => console.error('PeekFile:', error.message) });
+      return;
+    }
+    default:
+      throw new PeekError(`There is no command "${command}". Run "peekfile help" to see them all.`);
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  const usage = String((error as NodeJS.ErrnoException).code).startsWith('ERR_PARSE_ARGS');
+  console.error(error instanceof PeekError || usage ? (error as Error).message : error);
+  process.exitCode = 1;
+}

@@ -1,0 +1,54 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { expect, test } from 'vitest';
+import { CLI, sandbox } from './sandbox.ts';
+
+const { root, env, cli } = sandbox();
+const PUBLIC = 'http://127.0.0.1:18765';
+const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
+const isUp = (url: string) => fetch(url).then(() => true, () => false);
+
+test('start, pair, use and revoke, each from its own process', async () => {
+  cli('share', root, '--as', 'notes');
+  const start = spawn(process.execPath, [CLI, 'start', '--url', PUBLIC, '--public-port', '18765', '--port', '18767', '--no-open'], { env });
+  let out = '';
+  start.stdout.on('data', (d) => (out += d));
+  start.stderr.on('data', (d) => (out += d));
+  try {
+    await expect.poll(() => out, { timeout: 15_000 }).toMatch(/127\.0\.0\.1:18765\/mcp[\s\S]*http:\/\/127\.0\.0\.1:18767\/login/);
+    expect((await fetch(`${PUBLIC}/history`)).status, 'the review page is not public').toBe(404);
+    expect(cli('start', '--no-open', '--public-port', '18765')).toMatchObject({ status: 1, stderr: expect.stringContaining('already running') });
+
+    const { client_id } = (await (await fetch(`${PUBLIC}/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: [CALLBACK], token_endpoint_auth_method: 'none' }) })).json()) as { client_id: string };
+    const verifier = 'v'.repeat(43);
+    const query = new URLSearchParams({ client_id, response_type: 'code', redirect_uri: CALLBACK, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
+    const jar: string[] = [];
+    const go = async (url: string, body?: URLSearchParams) => {
+      const res = await fetch(new URL(url, PUBLIC), { redirect: 'manual', headers: { cookie: jar.join('; ') }, ...(body && { method: 'POST', body }) });
+      jar.push(...res.headers.getSetCookie().map((c) => c.split(';')[0]!).filter((c) => !c.endsWith('=')));
+      return res.headers.get('location')!;
+    };
+    const page = await go(`/authorize?${query}`);
+    const code = /[A-Z0-9]{4}-[A-Z0-9]{4}/.exec(cli('pair').stdout)![0];
+    const back = await go(await go(page, new URLSearchParams({ code })));
+    const form = { grant_type: 'authorization_code', client_id, code: new URL(back).searchParams.get('code')!, code_verifier: verifier, redirect_uri: CALLBACK };
+    const { access_token } = (await (await fetch(`${PUBLIC}/token`, { method: 'POST', body: new URLSearchParams(form) })).json()) as { access_token: string };
+    const list = () =>
+      fetch(`${PUBLIC}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${access_token}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_folders', arguments: {} } }),
+      });
+    expect(await (await list()).text()).toContain('notes');
+
+    expect(cli('revoke').stdout).toContain('claude.ai');
+    expect(cli('revoke', 'chatgpt.com')).toMatchObject({ status: 1, stderr: expect.stringContaining('chatgpt.com') });
+    expect((await list()).status).toBe(200);
+    expect(cli('revoke', '--all').stdout).toContain('1');
+    expect((await list()).status).toBe(401);
+    expect(out, 'secrets stay out of the terminal').not.toMatch(new RegExp(`${access_token}|${code}`));
+  } finally {
+    start.kill();
+  }
+  await expect.poll(() => isUp('http://127.0.0.1:18767/health'), { timeout: 10_000, message: 'the review page stops with it' }).toBe(false);
+});

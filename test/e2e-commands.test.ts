@@ -1,0 +1,38 @@
+import { spawn } from 'node:child_process';
+import { expect, test } from 'vitest';
+import { sandbox } from './sandbox.ts';
+
+const { root, env, cli } = sandbox();
+
+test('share, folders, unshare and their errors', () => {
+  expect(cli('folders').stdout).toContain('No folder is shared');
+  expect(cli('share', root)).toMatchObject({ status: 0, stderr: '', stdout: expect.stringContaining('as "my-notes"') });
+  expect(cli('share', root, '--as', 'notes')).toMatchObject({ status: 1, stderr: expect.stringContaining('unshare my-notes') });
+  expect(cli('unshare', 'my-notes').status).toBe(0);
+  expect(cli('share', root, '--as', 'notes', '--propose').stdout).toContain('Nothing changes until you approve');
+  expect(cli('folders').stdout).toMatch(/^notes\s+propose\s+.*My notes/);
+  expect(cli('share')).toMatchObject({ status: 1, stderr: expect.stringContaining('Usage: peekfile share') });
+  expect(cli('share', 'a', 'b').status).toBe(1);
+  expect(cli('nope').stderr).toContain('There is no command "nope"');
+  expect(cli('share', '--bogus')).toMatchObject({ status: 1, stderr: expect.not.stringMatching(/\n\s+at /) });
+  expect(cli('review', '--port', '80').stderr).toContain('1024');
+  expect(cli('undo', 'nope').stderr).toContain('There is no change');
+  const connect = cli('connect').stdout;
+  expect(connect).toContain(`--env "PEEKFILE_HOME=${env.PEEKFILE_HOME}" -- "`);
+  expect(JSON.parse(connect.slice(connect.indexOf('{'), connect.lastIndexOf('}') + 1)).mcpServers.peekfile.env).toEqual({ PEEKFILE_HOME: env.PEEKFILE_HOME });
+  expect(cli().stdout).toContain('peekfile review');
+  expect(cli('start', '--no-open')).toMatchObject({ status: 1, stderr: expect.stringContaining('peekfile start --url https://') });
+  for (const url of ['http://example.com', 'example', 'https://user:pw@example.com']) expect(cli('start', '--no-open', '--url', url).stderr, url).toContain('starts with https://');
+  expect(cli('pair').stdout).toMatch(/^\s+[A-Z0-9]{4}-[A-Z0-9]{4}\n/);
+  expect(cli('revoke').stdout).toContain('No app is connected');
+});
+
+test('a port taken by another program is explained', async () => {
+  const other = spawn(process.execPath, ['-e', "require('http').createServer((q,s)=>s.end('hi')).listen(18799,'127.0.0.1',()=>console.log('up'))"]);
+  await new Promise((resolve) => other.stdout.once('data', resolve));
+  try {
+    expect(cli('review', '--no-open', '--port', '18799')).toMatchObject({ status: 1, stderr: expect.stringContaining('Port 18799 is used by another program') });
+  } finally {
+    other.kill();
+  }
+});
