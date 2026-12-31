@@ -144,6 +144,12 @@ Replacing a file by rename, and flushing it, is not dependable there.
 
 Added: `*.env`, `.envrc`, `.kube`, `.docker`, `.git-credentials`, `.pypirc`, `.pgpass`, `.htpasswd`, `id_dsa*`, `id_ecdsa*`, `*.p8`, `*.ppk`, `*.jks`, `*.keystore`, `client_secret*`.
 
+### The website is one plain page in `site/`
+
+HTML, CSS and a few lines of script, with no build step, no dependency and no font or script from elsewhere. It is not part of the npm package. The rule against JavaScript is for the review pages, which this is not.
+
+It says "Tested" only for what was tried in a real chat, so change those words when another chat was tried. Before it is published, the first setup step needs a link to the source code, because PeekFile is not on npm.
+
 ## Left out of 0.1
 
 - `init`: the first command creates what it needs.
