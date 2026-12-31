@@ -6,7 +6,7 @@ Newest first within each section. PLAN.md is the original plan. Where this file 
 
 - Phases 0 to 2 are done: local use.
 - Phase 3, sign-in for chat websites, is done. On 31 December 2026 the user connected claude.ai over the internet with a pairing code. Claude read `test.md` and proposed one line, the user approved it, and the file got exactly that line. The other chat websites are not tried yet. Checked through Tailscale Funnel from its public address: only sign-in and `/mcp` answer, `/mcp` asks for a token, a stranger's website cannot register, false `X-Forwarded-For` values do not get around the rate limit, and port 8443 refuses.
-- Phase 4, review from the phone, is built and tested on this computer and through Tailscale Serve. Exit test still to do: approve a change on a real phone. **The phone tests of Phase 0 belong to it.**
+- Phase 4, review from the phone, is built and tested on this computer and through Tailscale Serve. **The user skipped its exit test**, approving a change on a real phone, and with it the phone tests of Phase 0. It is off unless someone runs `peekfile phone`.
 - Phase 5, your own relay, is a script and a guide (`deploy/relay.sh`, `docs/RELAY.md`). It has not run on a real server.
 - Phase 6: packaging, `doctor`, the threat model and the workflows are done. Nothing is published. Exit test still to do: someone else installs it from the README alone.
 

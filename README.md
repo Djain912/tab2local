@@ -65,7 +65,7 @@ You can also use [your own relay and domain](docs/RELAY.md) instead of Tailscale
 
 ## Approve from your phone
 
-Your phone reaches the review page through Tailscale, which only lets in your own devices. The page also asks for a PIN.
+Your phone reaches the review page through Tailscale, which only lets in your own devices. The page also asks for a PIN. This was tested on a computer, not yet on a real phone.
 
 1. On the computer, run this once:
 
