@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { shareFolder, unshareFolder } from '../src/core/folders.ts';
 import type { Folder } from '../src/core/pathguard.ts';
-import { clean, folderOf, listRuns, readRun, saveOutput, startRun } from '../src/core/runs.ts';
+import { clean, folderOf, listRuns, MAX_OUTPUT, Printed, readRun, saveOutput, startRun } from '../src/core/runs.ts';
 import { openStore, type Store } from '../src/core/store.ts';
 import { tempDir, write } from './helpers.ts';
 import { CLI, sandbox } from './sandbox.ts';
@@ -53,13 +53,92 @@ describe('what the chat gets to see', () => {
     expect(see([...key.slice(1), 'b'].join('\n')), 'its first line was dropped').not.toMatch(/MIIE|defg/);
     expect(see([key[0], ...Array.from({ length: 200 }, (_, i) => `line ${i}`)].join('\n')), 'one line cannot hide everything after it').toContain('line 199');
     expect(see('login with hunter2/hunter2', { DB_PASSWORD: 'hunter2/hunter2' })).toBe('login with [PeekFile hid DB_PASSWORD]');
-    expect(see('x true /tmp/agent', { AUTH: 'true', SSH_AUTH_SOCK: '/tmp/agent' })).toBe('x true /tmp/agent');
+    expect(see(`x true ${process.execPath}`, { AUTH: 'true', SSH_ASKPASS: process.execPath }), 'short words and real paths stay').not.toContain('hid');
+  });
+
+  test('a key is hidden whole, in every form that tools print', () => {
+    const id = ['AKIA', 'ABCDEFGHIJKLMNOP'].join('');
+    const secret = 'wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY';
+    expect(see(`{\n  "AccessKeyId": "${id}",\n  "SecretAccessKey": "${secret}",\n  "SessionToken": "${secret}"\n}`)).not.toContain(secret);
+    expect(see(`[default]\naws_access_key_id = ${id}\naws_secret_access_key = ${secret}\n`)).not.toContain(secret);
+    const line = 'A1b2C3d4'.repeat(8);
+    const putty = ['PuTTY-User-Key-File-3: ssh-rsa', 'Encryption: none', 'Public-Lines: 1', line, 'Private-Lines: 1', line, 'Private-MAC: 0123', 'after'].join('\n');
+    expect(see(putty)).not.toMatch(/A1b2|Private/);
+    expect(see(putty)).toMatch(/\nafter$/);
+    const pgp = ['-----BEGIN PGP PRIVATE KEY BLOCK-----', '', ...Array.from({ length: 300 }, () => line), '=abcd', '-----END PGP PRIVATE KEY BLOCK-----', 'after'].join('\n');
+    expect(see(pgp)).not.toContain('A1b2');
+    expect(see(pgp)).toMatch(/\nafter$/);
+  });
+
+  test('secrets of the environment, by many names and in many spellings', () => {
+    const value = 'made-up-value-1';
+    for (const name of ['DB_PASS', 'MYSQL_PWD', 'GITHUB_PAT', 'SENTRY_DSN', 'SESSION_COOKIE', 'SLACK_WEBHOOK_URL', 'JWT', 'MY_API_KEY']) expect(see(`x ${value} y`, { [name]: value }), name).toBe(`x [PeekFile hid ${name}] y`);
+    const slash = '/bPxRfiCYEXAMPLEKEYwJalrXUtnFEMIK7MDENG0';
+    expect(see(slash, { AWS_SECRET_ACCESS_KEY: slash }), 'looks like a path, but is none').not.toContain('bPxR');
+    expect(see(slash.replace('/', '//'), { AWS_SECRET_ACCESS_KEY: slash.replace('/', '//') })).not.toContain('bPxR');
+    expect(see('abcd1234.s3cr3tpart99', { API_KEY_ID: 'abcd1234', API_KEY_SECRET: 'abcd1234.s3cr3tpart99' })).toBe('[PeekFile hid API_KEY_SECRET]');
+    const odd = 'p@ss/w"rd#1';
+    for (const text of [odd, encodeURIComponent(odd), JSON.stringify(odd), odd.replaceAll('"', '""')]) expect(see(text, { DB_PASSWORD: odd }), text).toMatch(/^"?\[PeekFile hid DB_PASSWORD\]"?$/);
+    expect(see('[x-token-y]', { API_TOKEN: 'x-token-y ' }), 'cmd keeps the space before &&').toBe('[[PeekFile hid API_TOKEN]]');
+    const url = 'postgres://me:p%40ssw0rd9@db.example:5432/shop';
+    expect(see(`connecting to ${url}`)).toBe('connecting to postgres://me:[PeekFile hid a password]@db.example:5432/shop');
+    expect(see('refused p@ssw0rd9', { DATABASE_URL: url })).toBe('refused [PeekFile hid DATABASE_URL]');
+    expect(see('http://localhost:3000/a@b and git@github.com:a/b')).toBe('http://localhost:3000/a@b and git@github.com:a/b');
+    expect(see(`in ${folder.path}`, { OLDPWD: folder.path })).toBe('in shop');
+  });
+
+  test('the name of the user is gone from paths in every spelling', () => {
+    const user = path.basename(homedir());
+    const rest = homedir().replace(/^\w:/, '').replaceAll('\\', '/');
+    const spellings = [JSON.stringify(JSON.stringify(homedir())), ...(process.platform === 'win32' ? [`/c${rest}/x`, `/mnt/c${rest}/x`, `/cygdrive/c${rest}/x`, `file:///c%3A${rest}/x`, `C%3A${rest.replaceAll('/', '%5C')}`] : [])];
+    for (const text of spellings) expect(see(text.replace(/^(\/\w*\/?\w*\/)c\//, `$1${homedir()[0]!.toLowerCase()}/`)), text).not.toContain(user);
+  });
+
+  test('a NUL character does not cut off what follows', () => {
+    const id = finished('ok 1\0\nnot ok 2 - FAILED\n', 1);
+    expect(readRun(store, id, undefined).text).toBe('ok 1\nnot ok 2 - FAILED\n');
   });
 
   test('one very long line does not take long', () => {
     const start = Date.now();
     see(`${'x'.repeat(500_000)}\n${'\r '.repeat(100_000)}`);
     expect(Date.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe('collecting what a command prints', () => {
+  test('one stream never lands inside a line of the other, and half a line is not shown', () => {
+    const printed = new Printed();
+    const [out, err] = [printed.stream(), printed.stream()];
+    out('token=ghp_A1b2');
+    expect(printed.text).toBe('');
+    err('warning\n');
+    out('C3d4\nlast');
+    expect(printed.text).toBe('warning\ntoken=ghp_A1b2C3d4\n');
+    err('end of the other');
+    out(null);
+    err(null);
+    expect(printed.text).toBe('warning\ntoken=ghp_A1b2C3d4\nlast\nend of the other\n');
+  });
+
+  test('a long output keeps its end, with or without line breaks', () => {
+    for (const piece of [`${'x'.repeat(99)}\n`, 'x'.repeat(100)]) {
+      const printed = new Printed();
+      const out = printed.stream();
+      for (let i = 0; i < 300; i++) out(piece.repeat(100));
+      out(`${piece}the end`);
+      out(null);
+      expect(printed.text.length, JSON.stringify(piece.at(-1))).toBeLessThan(MAX_OUTPUT * 1.6);
+      expect(printed.text.length).toBeGreaterThan(MAX_OUTPUT * 0.9);
+      expect(printed.text).toMatch(/the end\n$/);
+      expect(printed.text.split('PeekFile dropped')).toHaveLength(2);
+    }
+    const bar = new Printed();
+    const out = bar.stream();
+    out('3 tests failed\n');
+    for (let i = 0; i < 300; i++) out(`${'x'.repeat(99)}\r`.repeat(100));
+    out('100%\r\n');
+    expect(clean(bar.text, folder, {}), 'a progress bar pushes nothing out').toBe('3 tests failed\n100%\n');
   });
 });
 
@@ -119,9 +198,11 @@ test('only a shared folder counts', () => {
 describe('peekfile run', () => {
   const { base: home, root, env, cli } = sandbox();
   cli('share', root, '--as', 'notes');
+  // Some terminals set this one, and then Windows does not look in the current folder.
+  const plain = Object.fromEntries(Object.entries(env).filter(([name]) => !/^NoDefaultCurrentDirectoryInExePath$/i.test(name)));
   const run = (args: string[], cwd = root) =>
     new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
-      const child = spawn(process.execPath, [CLI, 'run', ...args], { env: { ...env, API_TOKEN: 'super-secret-value' }, cwd });
+      const child = spawn(process.execPath, [CLI, 'run', ...args], { env: { ...plain, API_TOKEN: 'super-secret-value' }, cwd });
       let [out, err] = ['', ''];
       child.stdout.on('data', (d) => (out += d));
       child.stderr.on('data', (d) => (err += d));
@@ -162,6 +243,17 @@ describe('peekfile run', () => {
     expect(result).toMatchObject({ code: 1, err: expect.stringContaining('nothing was run') });
     expect(() => readFileSync(path.join(home, 'other', 'ran.txt'))).toThrow();
     expect((await run([])).err).toContain('Usage: peekfile run');
+  }, 30_000);
+
+  test.runIf(process.platform === 'win32')('does not run a program of the folder that has the name of an installed one', async () => {
+    write(root, { 'sub/node.cmd': '@echo PLANTED\r\n', 'sub/hello.cmd': '@echo hello\r\n' });
+    const sub = path.join(root, 'sub');
+    for (const args of [['node', '--version'], ['echo 1 && node --version']]) {
+      const { code, out, err } = await run(args, sub);
+      expect({ code, planted: out.includes('PLANTED') }).toEqual({ code: 1, planted: false });
+      expect(err).toContain('.\\node');
+    }
+    expect(await run(['.\\hello.cmd'], sub)).toMatchObject({ code: 0, out: expect.stringContaining('hello') });
   }, 30_000);
 
   test('a program that keeps running can be read before it ends', async () => {

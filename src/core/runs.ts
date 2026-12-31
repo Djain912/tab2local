@@ -1,5 +1,6 @@
 /** What commands printed that the user started with "peekfile run". This module only stores and shows it: nothing here can start a command. */
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { stripVTControlCharacters } from 'node:util';
 import { EXPIRES_MS } from './changes.ts';
@@ -27,26 +28,54 @@ export interface Run {
 }
 
 const HIDDEN_LINE = '[PeekFile hid this line: it looks like a key or token]';
-const SECRET_VARIABLE = /key|token|secret|passw|credential|auth/i;
+const SECRET_VARIABLE = /key|token|secret|pass|pwd|credential|auth|cookie|dsn|jwt|webhook|_pat$/i;
+/** Keys that have no form of their own, by the name before them. A digit tells them from code such as "clientSecret = readClientSecret()". */
+const NAMED_KEY = /(secret_?access_?key|session_?token|client_?secret|account_?key)["']?\s*[:=]\s*["']?(?=[^\s"']*\d)[^\s"']{16}/i;
+/** Shorter values are too often ordinary words, and hiding those would make the output useless. */
+const MIN_SECRET = 8;
 
-/** A private key of 8192 bits has about 100 lines. Hiding ends there if its last line never comes. */
+const KEY_START = /-----BEGIN|^PuTTY-User-Key-File-/;
+const KEY_END = /-----END|^Private-MAC:/;
+const KEY_DATA = /^\s*[\w+/=]{40,}\s*$/;
+/** Hiding ends after so many lines that are not key data, if the last line of a key never comes. */
 const KEY_LINES = 110;
+
+/** What must not be shown, with the name of its variable. The longest comes first, because one value can be part of another. */
+function secretsIn(env: NodeJS.ProcessEnv): [value: string, name: string][] {
+  const secrets = new Map<string, string>();
+  for (const [name, value = ''] of Object.entries(env)) {
+    const values = [URL.parse(value)?.password ?? ''];
+    try {
+      values.push(decodeURIComponent(values[0]!));
+    } catch {
+      // It is not encoded.
+    }
+    // Two slashes are never looked up: Windows would ask the network for that name.
+    const isPath = /^([a-z]:)?[\\/](?![\\/])/i.test(value) && existsSync(value);
+    if (SECRET_VARIABLE.test(name) && !isPath) values.push(value.trim());
+    for (const secret of values.filter((v) => v.length >= MIN_SECRET)) {
+      for (const spelling of [secret, encodeURIComponent(secret.toWellFormed()), JSON.stringify(secret).slice(1, -1), secret.replaceAll('"', '""')]) secrets.set(spelling, name);
+    }
+  }
+  return [...secrets].sort(([a], [b]) => b.length - a.length);
+}
 
 /** Makes output fit to be shown: no colours, no overwritten progress lines, no secrets, and paths as the AI knows them. */
 export function clean(output: string, folder: Folder, env: NodeJS.ProcessEnv = process.env): string {
-  let text = stripVTControlCharacters(output)
+  // SQLite ends a text at a NUL character.
+  let text = stripVTControlCharacters(output.replaceAll('\0', ''))
     .split('\n')
     .map((line) => line.replace(/\r$/, ''))
     .map((line) => line.slice(line.lastIndexOf('\r') + 1))
     .join('\n');
+  for (const [value, name] of secretsIn(env)) text = text.replaceAll(value, `[PeekFile hid ${name}]`);
+  text = text.replace(/(:\/\/[^\s:/@]{0,200}:)[^\s/@]{1,500}@/g, '$1[PeekFile hid a password]@');
   // Paths hold the name of the user. The shared folder comes first, because it is usually inside the home folder.
   for (const [place, name] of [[folder.path, folder.alias], [homedir(), '~']] as const) {
     const parts = place.split(/[\\/]/).map((part) => part.replace(/[.*+?^${}()|[\]]/g, '\\$&').replaceAll(' ', '(?: |%20)'));
-    text = text.replace(new RegExp(`(?:file:///?)?${parts.join(String.raw`(?:[\\/]|\\\\)`)}(?![\\p{L}\\p{N}_-])`, process.platform === 'linux' ? 'gu' : 'giu'), name);
-  }
-  for (const [name, value] of Object.entries(env)) {
-    const isPath = /^([a-z]:)?[\\/]/i.test(value ?? '');
-    if (value && value.length >= 8 && SECRET_VARIABLE.test(name) && !isPath) text = text.replaceAll(value, `[PeekFile hid ${name}]`);
+    // Git Bash, WSL and Cygwin write the drive in their own way.
+    const drive = /^[a-z]:$/i.test(parts[0]!) ? `(?:${parts[0]![0]}(?::|%3A)|(?:/mnt|/cygdrive)?/${parts[0]![0]})` : parts[0]!;
+    text = text.replace(new RegExp(`(?:file:///?)?${[drive, ...parts.slice(1)].join(String.raw`(?:[\\/]+|%5C|%2F)`)}(?![\\p{L}\\p{N}_-])`, process.platform === 'linux' ? 'gu' : 'giu'), name);
   }
   // The start of a long output is dropped, and with it perhaps the first line of a key.
   const [begin, end] = [text.indexOf('-----BEGIN'), text.indexOf('-----END')];
@@ -54,13 +83,49 @@ export function clean(output: string, folder: Folder, env: NodeJS.ProcessEnv = p
   return text
     .split('\n')
     .map((line) => {
-      const isSecret = hasSecretContent(line);
-      if (isSecret && line.includes('-----BEGIN')) left = KEY_LINES;
+      const isSecret = hasSecretContent(line) || NAMED_KEY.test(line);
+      if (isSecret && KEY_START.test(line)) left = KEY_LINES;
       const hide = isSecret || left > 0;
-      left = line.includes('-----END') ? 0 : Math.max(0, left - 1);
+      if (KEY_END.test(line)) left = 0;
+      else if (left > 0 && !KEY_DATA.test(line)) left--;
       return hide ? HIDDEN_LINE : line;
     })
     .join('\n');
+}
+
+/** The last part of a text that is too long, from the start of a line, or at least of a word. */
+function endOf(text: string): string {
+  const from = text.length - MAX_OUTPUT;
+  const line = text.indexOf('\n', from) + 1;
+  if (line > 0 && line < text.length) return text.slice(line);
+  return text.slice(from + Math.max(0, text.slice(from, from + 1000).search(/[\s"',;]/)));
+}
+
+/**
+ * The end of what a command printed so far. Each stream adds whole lines only, so none lands inside a line of the other,
+ * and no first half of a key is shown before the rest of it is there.
+ */
+export class Printed {
+  text = '';
+
+  /** Gives a function that takes what one stream prints, and null when it ends. */
+  stream(): (chunk: string | null) => void {
+    let line = '';
+    return (chunk) => {
+      line += chunk ?? (line && '\n');
+      const end = line.lastIndexOf('\n') + 1;
+      if (end > 0) {
+        this.text += line.slice(0, end);
+        line = line.slice(end);
+      }
+      if (line.length > MAX_OUTPUT * 1.5) {
+        // What a progress bar has written over is not shown anyway.
+        const shown = line.lastIndexOf('\r', line.length - 2) + 1;
+        line = shown > 0 ? line.slice(shown) : `[PeekFile dropped the start of this line] ${endOf(line)}`;
+      }
+      if (this.text.length > MAX_OUTPUT * 1.5) this.text = `[PeekFile dropped the start of this output]\n${endOf(this.text)}`;
+    };
+  }
 }
 
 /** The shared folder that holds `dir`, a real path. What a command prints is only kept for one of those. */
@@ -77,9 +142,10 @@ export function startRun({ db }: Store, folder: Folder, command: string): string
   return id;
 }
 
-/** Keeps what was printed so far. `exitCode` closes the run. */
-export function saveOutput({ db }: Store, id: string, folder: Folder, output: string, exitCode?: number): void {
-  db.prepare('UPDATE runs SET output = ?, exit_code = ?, ended_at = ? WHERE id = ?').run(clean(output, folder), exitCode ?? null, exitCode === undefined ? null : Date.now(), id);
+/** Keeps what was printed so far. `exitCode` closes the run. False if the user deleted this result, or stopped sharing the folder. */
+export function saveOutput({ db }: Store, id: string, folder: Folder, output: string, exitCode?: number): boolean {
+  const { changes } = db.prepare('UPDATE runs SET output = ?, exit_code = ?, ended_at = ? WHERE id = ?').run(clean(output, folder), exitCode ?? null, exitCode === undefined ? null : Date.now(), id);
+  return changes > 0;
 }
 
 function isAlive(pid: number): boolean {

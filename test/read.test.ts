@@ -167,17 +167,37 @@ test('a map of a large project keeps the first levels and says where to go on', 
   expect(hurried.text).toContain('notes/big/part0/ not opened: not counted');
 });
 
-test('reads several files at once, and one that fails or does not fit does not stop the others', () => {
+test('reads several files at once, and one that fails or does not fit does not stop the others', async () => {
   write(root, { 'm/a.txt': 'a\n', 'm/b.txt': 'b\r\n', 'm/big1.txt': 'x'.repeat(60_000), 'm/big2.txt': 'y\n'.repeat(30_000), 'm/huge.txt': 'z\n'.repeat(60_000) });
   const read = (...names: string[]) => readFiles(folders, names.map((n) => `notes/${n}`));
-  expect(read('m/a.txt', '.env', 'm/none.txt', 'm/b.txt', 'm/a.txt')).toMatchObject([
+  expect(await read('m/a.txt', '.env', 'm/none.txt', 'm/b.txt', 'm/a.txt')).toMatchObject([
     { path: 'notes/m/a.txt', sha256: sha256('a\n'), total_lines: 1 }, 'a\n',
     { path: 'notes/.env', error: expect.stringContaining('protected') },
     { path: 'notes/m/none.txt', error: expect.stringContaining('does not exist') },
     { path: 'notes/m/b.txt', line_ends: 'crlf' }, 'b\n',
   ]);
-  const full = read('m/big1.txt', 'm/big2.txt', 'm/a.txt');
+  const full = await read('m/big1.txt', 'm/big2.txt', 'm/a.txt');
   expect(full.at(-1)).toMatchObject({ not_read: ['notes/m/big2.txt'] });
   expect(full).toHaveLength(5);
-  expect(read('m/huge.txt', 'm/a.txt')[0], 'a file larger than one answer comes in parts').toMatchObject({ next_start_line: expect.any(Number) });
+  expect((await read('m/huge.txt', 'm/a.txt'))[0], 'a file larger than one answer comes in parts').toMatchObject({ next_start_line: expect.any(Number) });
 });
+
+test('hostile files cannot block or flood an answer', async () => {
+  write(root, { 'flood/n.txt': '\n'.repeat(5_000_000), 'flood/m.txt': 'x\n'.repeat(1_000_000), 'flood/s.txt': 'small\n', 'flood/long.js': `const ${'a'.repeat(1_500_000)} = 1;\nconst next = 2;\n` });
+  for (let i = 0; i < 1500; i++) mkdirSync(path.join(root, `deep/d${i}/a/b`), { recursive: true });
+  let longest = 0;
+  let last = Date.now();
+  const timer = setInterval(() => ((longest = Math.max(longest, Date.now() - last)), (last = Date.now())), 5);
+  const names = ['n', 'N'].flatMap((n) => ['flood', 'Flood', 'fLood', 'flOod', 'FLOOD'].map((b) => `notes/${b}/${n}.txt`));
+  const blocks = (await readFiles(folders, [...(process.platform === 'win32' ? names : ['notes/flood/n.txt']), 'notes/flood/m.txt', 'notes/flood/s.txt'])) as any[];
+  expect(blocks[0]).toMatchObject({ path: 'notes/flood/n.txt', next_start_line: 95_001 });
+  expect(blocks.at(-1)).toMatchObject({ not_read: ['notes/flood/m.txt', 'notes/flood/s.txt'] });
+  expect(blocks, 'the same file only once').toHaveLength(3);
+  const { text } = await projectMap(folders, 'notes/flood');
+  expect(text.length).toBeLessThan(2000);
+  expect(text).toMatch(/long\.js 2 lines: a{80}, next/);
+
+  expect((await projectMap(folders, 'notes/deep')).text).toContain('d1499/ not opened: 0 files');
+  clearInterval(timer);
+  expect(longest, 'longest time in which nobody else is served').toBeLessThan(700);
+}, 60_000);

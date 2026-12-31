@@ -99,7 +99,13 @@ function checkSource(store: Store, req: IncomingMessage, local: string): Phone |
 }
 
 async function handle(store: Store, origin: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const phone = checkSource(store, req, origin);
+  checkSource(store, req, origin);
+  const form = req.method === 'POST' ? await readForm(req, MAX_FORM) : new URLSearchParams();
+  // From here on nothing waits. What a request is checked against, such as the PIN or the rights of a folder, can so not change before it acts.
+  respond(store, origin, checkSource(store, req, origin), req, form, res);
+}
+
+function respond(store: Store, origin: string, phone: Phone | null, req: IncomingMessage, form: URLSearchParams, res: ServerResponse): void {
   const url = new URL(req.url ?? '/', origin);
   const send = (status: number, body: string | Buffer, headers: Record<string, string> = {}) =>
     void res.writeHead(status, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', ...headers }).end(body);
@@ -116,7 +122,6 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
     return send(200, `${STYLE}${Object.hasOwn(THEMES, theme) ? THEMES[theme] : ''}`, { 'Content-Type': 'text/css; charset=utf-8' });
   }
   if (isPin) {
-    const form = await readForm(req);
     const to = pageOf(form.get('to') ?? '');
     const login = String(req.headers['tailscale-user-login']);
     const result = usePin(store, phone, login, form.get('pin') ?? '');
@@ -140,7 +145,7 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
 
   if (url.pathname === '/') return send(200, waitingPage(listWaiting(store), listHistory(store, 0, RECENT), listFolders(store), listApps(store), countSessions(store), phone !== null));
   if (url.pathname === '/theme') {
-    const theme = (await readForm(req)).get('theme') ?? '';
+    const theme = form.get('theme') ?? '';
     if (!Object.hasOwn(THEMES, theme)) throw new HttpError(400, 'There is no such theme.');
     return redirect(pageOf(URL.parse(req.headers.referer ?? '')?.pathname), { 'Set-Cookie': `peekfile_theme=${theme}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${phone ? '; Secure' : ''}` });
   }
@@ -151,20 +156,15 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
     return send(200, historyPage(rows.slice(0, PAGE), countSessions(store), listWaiting(store).length, newer, rows.length > PAGE ? `/history?from=${from + PAGE}` : null));
   }
   const token = sign(store, `form:${session}`);
-  const readOwnForm = async () => {
-    const form = await readForm(req, MAX_FORM);
-    if (!equal(form.get('token') ?? '', token)) throw new HttpError(403, 'This page is out of date. Go back, reload it and try again.');
-    return form;
-  };
+  if (req.method === 'POST' && !equal(form.get('token') ?? '', token)) throw new HttpError(403, 'This page is out of date. Go back, reload it and try again.');
   const showApps = (code?: string) => send(200, appsPage(listApps(store), listWaiting(store).length, token, getMeta(store, 'public_url'), phone !== null, code));
   if (url.pathname === '/apps') return showApps();
   if (url.pathname === '/apps/pair') {
     if (phone) throw new HttpError(403, 'Pairing codes are only made on the computer that runs PeekFile.');
-    await readOwnForm();
     return showApps(createPairingCode(store));
   }
   if (url.pathname === '/apps/disconnect') {
-    const app = (await readOwnForm()).get('app') ?? '';
+    const app = form.get('app') ?? '';
     const on = listApps(store).filter(({ id }) => id === app).map(({ site }) => site);
     revokeApps(store, app);
     audit(store.dir, { by: 'user', action: 'disconnect', on, result: 'ok' });
@@ -174,7 +174,6 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
     const folder = listFolders(store).find((f) => f.alias === id);
     if (!folder) throw new HttpError(404, 'No shared folder has this name.');
     if (action === undefined) return send(200, folderPage(folder, listRuns(store).filter((r) => r.root === folder.path), listWaiting(store).length, token, phone !== null));
-    const form = await readOwnForm();
     const log = (what: string) => audit(store.dir, { by: 'user', action: what, on: [id], result: 'ok' });
     if (action === 'forget') {
       forgetRuns(store, folder);
@@ -198,7 +197,7 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
   }
   if (section === 'share' && (action === undefined || isOther)) {
     if (phone) throw new HttpError(403, 'Folders are only shared at the computer that runs PeekFile.');
-    const showPicker = (status: number, input: string, problem?: string) => {
+    const showPicker = (input: string, access: Access, name: string, problem?: string) => {
       let place;
       try {
         place = openPlace(input);
@@ -214,20 +213,20 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
         if (!(error instanceof PeekError)) throw error;
         refusal = error.message;
       }
-      send(problem ? 400 : status, sharePage(place, refusal, listFolders(store), listWaiting(store).length, token, problem));
+      send(problem ? 400 : 200, sharePage(place, refusal, listFolders(store), listWaiting(store).length, token, { access, name }, problem));
     };
-    if (!isOther) return showPicker(200, url.searchParams.get('at') ?? '');
-    const form = await readOwnForm();
+    if (!isOther) return showPicker(url.searchParams.get('at') ?? '', 'ask', '');
     const input = form.get('path') ?? '';
+    const name = form.get('name')?.trim() ?? '';
     const access: Access = form.get('access') === 'ask' ? 'ask' : 'read';
     try {
-      const { alias } = shareFolder(store, openPlace(input).at, form.get('name')?.trim() || undefined, 'read');
+      const { alias } = shareFolder(store, openPlace(input).at, name || undefined, 'read');
       setAccess(store, alias, access);
       audit(store.dir, { by: 'user', action: 'share', on: [alias], result: access });
       return redirect('/');
     } catch (error) {
       if (!(error instanceof PeekError)) throw error;
-      return showPicker(400, input, error.message);
+      return showPicker(input, access, name, error.message);
     }
   }
   if (section === 'session' && /^[0-9a-f]{12}$/.test(id) && (action === undefined || isOther)) {
@@ -237,24 +236,23 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
       send(status, sessionPage(id, changes, listWaiting(store).length, token, problems));
     };
     if (!isOther) return show(200);
-    await readOwnForm();
-    const results = undoSession(store, id);
-    for (const { id: change, problem } of results) audit(store.dir, { by: 'user', action: 'undo', on: [change], result: problem ? 'refused' : 'undone' });
-    const problems = results.flatMap(({ title, problem }) => (problem ? [`“${title}” is not undone: ${problem}`] : []));
+    // Only what the page listed: a chat can have changed more since then.
+    const results = undoSession(store, id, (form.get('changes') ?? '').split(' '));
+    for (const { id: change, isUndone } of results) audit(store.dir, { by: 'user', action: 'undo', on: [change], result: isUndone ? 'undone' : 'refused' });
+    const problems = results.flatMap(({ title, isUndone, note }) => (note ? [`“${title}” is ${isUndone ? '' : 'not '}undone: ${note}`] : []));
     return problems.length > 0 ? show(409, problems) : redirect(`/session/${id}`);
   }
   if (section !== 'change' || !/^[0-9a-f]{12}$/.test(id) || (action !== undefined && !isAction)) throw new HttpError(404, 'There is no such page.');
 
   const showChange = (status: number, problem?: string) => {
     const files = changeFiles(store, id);
-    send(status, changePage(getChange(store, id), files, { token, hash: changeHash(files) }, listWaiting(store), countSessions(store), problem));
+    send(status, changePage(getChange(store, id), files, { token, hash: changeHash(files) }, listFolders(store), listWaiting(store), countSessions(store), problem));
   };
   if (!isAction) {
     getChange(store, id);
     return showChange(200);
   }
 
-  const form = await readOwnForm();
   const on = [id, ...getChange(store, id).files.map((f) => f.path)];
   try {
     if (action === 'approve') approve(store, id, form.get('hash') ?? '');

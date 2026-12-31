@@ -276,34 +276,49 @@ export function undo(store: Store, id: string): ChangeSummary {
       if (change.status === 'applying' || change.status === 'undoing') throw new PeekError(change.note);
       return change;
     }
-    if (change.status !== 'applied') throw new PeekError(`Only an applied change can be undone. This one is ${change.status}.`);
-    const files = changeFiles(store, id);
-    for (const file of files) {
-      const now = look(file);
-      if (!same(now.bytes, file.new)) {
-        throw new PeekError(`${file.path} was changed after this was applied. Undoing now would overwrite that later work, so nothing was done.`);
-      }
-      requireWritable(file, now.real);
-    }
-    moveStatus(store, id, 'applied', 'undoing');
-    rollBack(store, id, 'undoing', (left) => ['undone', left]);
-    return getChange(store, id);
+    return undoLocked(store, change);
   });
 }
 
-/** Undoes all applied changes of a session, the last one first. One that cannot be undone is reported and does not stop the others. */
-export function undoSession(store: Store, session: string): { id: string; title: string; problem?: string }[] {
-  return listSession(store, session)
-    .filter((change) => change.status === 'applied')
-    .map(({ id, title }) => {
-      try {
-        const { status, note } = undo(store, id);
-        return { id, title, ...(status !== 'undone' && { problem: note }) };
-      } catch (error) {
-        if (!(error instanceof PeekError)) throw error;
-        return { id, title, problem: error.message };
+function undoLocked(store: Store, { id, status }: ChangeSummary): ChangeSummary {
+  if (status !== 'applied') throw new PeekError(`Only an applied change can be undone. This one is ${status}.`);
+  const files = changeFiles(store, id);
+  for (const file of files) {
+    const now = look(file);
+    if (!same(now.bytes, file.new)) {
+      throw new PeekError(`${file.path} was changed after this was applied. Undoing now would overwrite that later work, so nothing was done.`);
+    }
+    requireWritable(file, now.real);
+  }
+  moveStatus(store, id, 'applied', 'undoing');
+  rollBack(store, id, 'undoing', (left) => ['undone', left]);
+  return getChange(store, id);
+}
+
+/** Undoes the changes `ids` of a session, the last one first. One that cannot be undone keeps older changes to its files too, but does not stop the others. */
+export function undoSession(store: Store, session: string, ids: string[]): { title: string; id: string; isUndone: boolean; note: string }[] {
+  return withLock(store, () => {
+    recoverLocked(store);
+    const stays = new Map<string, string>();
+    const listed = listSession(store, session).filter((change) => change.status === 'applied' && ids.includes(change.id));
+    return listed.map((change) => {
+      const { id, title } = change;
+      const places = changeFiles(store, id).map((file) => `${file.root}\n${file.path}`);
+      let result = { id, title, isUndone: false, note: '' };
+      const later = places.map((place) => stays.get(place)).find((name) => name !== undefined);
+      if (later !== undefined) result.note = `“${later}” changed the same file later and stays.`;
+      else {
+        try {
+          const { status, note } = undoLocked(store, change);
+          result = { ...result, isUndone: status === 'undone', note };
+        } catch (error) {
+          result.note = reasonOf(error, 'a file');
+        }
       }
+      if (!result.isUndone) for (const place of places) stays.set(place, title);
+      return result;
     });
+  });
 }
 
 /** Closes an interrupted change whose originals cannot be put back, for example because its folder is gone for good. */

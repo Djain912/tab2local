@@ -1,41 +1,53 @@
 /** One overview of a project, so that a chat can pick the files it needs instead of opening folder after folder. */
 import path from 'node:path';
 import { setImmediate as breathe } from 'node:timers/promises';
-import { type Folder, PeekError, resolvePath } from './pathguard.ts';
+import { badName, type Folder, PeekError, resolvePath } from './pathguard.ts';
 import { MAX_RESULT_CHARS, readText } from './read.ts';
 import { entriesOf } from './search.ts';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_FILES = 50_000;
+const MAX_IGNORE_BYTES = 64 * 1024;
+/** Files and folders together. */
+const MAX_ENTRIES = 50_000;
 const MAX_NAMES = 60;
 /** Room for the list of files. The rest of the answer is for the names inside them. */
 const LIST_CHARS = 50_000;
 
 // shortcut: only what starts at the left edge, found by its first words. A parser for each language would find more, if that is ever missed.
 const NAMES: [files: RegExp, names: RegExp][] = [
-  [/\.[cm]?[jt]sx?$/i, /^(?:export[ \t]+)?(?:default[ \t]+)?(?:declare[ \t]+)?(?:abstract[ \t]+)?(?:async[ \t]+)?(?:function\*?|class|interface|type|const|let|var|enum)[ \t]+([\p{L}_$][\p{L}\p{N}_$]*)/gmu],
-  [/\.pyi?$/i, /^(?:async[ \t]+)?(?:def|class)[ \t]+([\p{L}_][\p{L}\p{N}_]*)/gmu],
+  [/\.[cm]?[jt]sx?$/i, /^(?:export[ \t]+)?(?:default[ \t]+)?(?:declare[ \t]+)?(?:abstract[ \t]+)?(?:async[ \t]+)?(?:function\*?|class|interface|type|const|let|var|enum)[ \t]+([\p{L}_$][\p{L}\p{N}_$]{0,79})/gmu],
+  [/\.pyi?$/i, /^(?:async[ \t]+)?(?:def|class)[ \t]+([\p{L}_][\p{L}\p{N}_]{0,79})/gmu],
 ];
+
+/** Names of folders to leave closed anywhere below, and full paths of single ones. `up` is the list of the folder above, not a copy of it. */
+interface Ignore {
+  names: Set<string>;
+  up: Ignore | null;
+}
 
 interface Dir {
   shown: string;
   real: string;
-  /** Names of folders to leave closed anywhere below, and full paths of single ones. */
-  ignore: Set<string>;
+  ignore: Ignore | null;
   files: string[];
   dirs: string[];
 }
 
 /** The plain folder names in a .gitignore. Patterns are left out, so this can miss a folder, but never hides one that is not named there. */
-function ignoredIn(folders: Folder[], dir: Dir): Set<string> {
+function ignoredIn(folders: Folder[], dir: Dir): Ignore | null {
   let text: string;
   try {
-    ({ text } = readText(folders, `${dir.shown}/.gitignore`, MAX_FILE_BYTES));
+    ({ text } = readText(folders, `${dir.shown}/.gitignore`, MAX_IGNORE_BYTES));
   } catch {
     return dir.ignore;
   }
   const names = text.split('\n').map((line) => line.trim()).filter((line) => line && !/^[#!]|[*?[\\]/.test(line)).map((line) => line.replace(/\/$/, ''));
-  return new Set([...dir.ignore, ...names.map((name) => (name.includes('/') ? `${dir.shown}/${name.replace(/^\//, '')}` : name))]);
+  return { names: new Set(names.map((name) => (name.includes('/') ? `${dir.shown}/${name.replace(/^\//, '')}` : name))), up: dir.ignore };
+}
+
+function isIgnored(ignore: Ignore | null, ...spellings: string[]): boolean {
+  for (let list = ignore; list; list = list.up) if (spellings.some((name) => list.names.has(name))) return true;
+  return false;
 }
 
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${Math.round(bytes / 1024 / 1024)} MB`);
@@ -56,10 +68,11 @@ export async function projectMap(folders: Folder[], requested: string, timeLimit
   // Level by level, so that a huge project loses its deepest folders and not half of the first level.
   const all = new Map<string, Dir>();
   const ignored = new Set<string>();
-  const queue: Dir[] = [{ shown: start.shown, real: start.real, ignore: new Set(), files: [], dirs: [] }];
+  const queue: Dir[] = [{ shown: start.shown, real: start.real, ignore: null, files: [], dirs: [] }];
   let found = 0;
+  let refused = 0;
   for (const dir of queue) {
-    if (all.size > 0 && (found > MAX_FILES || Date.now() > deadline - timeLimitMs / 2)) break;
+    if (all.size > 0 && (found + queue.length > MAX_ENTRIES || Date.now() > deadline - timeLimitMs / 2)) break;
     all.set(dir.shown, dir);
     const ignore = ignoredIn(folders, dir);
     for (const entry of entriesOf(dir.real)) {
@@ -67,9 +80,10 @@ export async function projectMap(folders: Folder[], requested: string, timeLimit
       if (entry.isFile()) {
         dir.files.push(entry.name);
         found++;
-      } else {
+      } else if (badName(entry.name)) refused++;
+      else {
         dir.dirs.push(shown);
-        if (ignore.has(entry.name) || ignore.has(shown)) ignored.add(shown);
+        if (isIgnored(ignore, entry.name, shown)) ignored.add(shown);
         else queue.push({ shown, real: path.join(dir.real, entry.name), ignore, files: [], dirs: [] });
       }
     }
@@ -88,13 +102,15 @@ export async function projectMap(folders: Folder[], requested: string, timeLimit
     room -= cost;
   }
 
-  const filesBelow = (shown: string) => {
-    const known = [...all.values()].filter((d) => d.shown === shown || d.shown.startsWith(`${shown}/`));
-    return { count: known.reduce((sum, d) => sum + d.files.length, 0), exact: known.every((d) => d.dirs.every((name) => all.has(name) || ignored.has(name))) };
-  };
+  // From the deepest level up, so that each folder adds up what is right inside it.
+  const below = new Map<string, { count: number; exact: boolean }>();
+  for (const dir of [...all.values()].reverse()) {
+    const inside = dir.dirs.filter((name) => !ignored.has(name)).map((name) => below.get(name));
+    below.set(dir.shown, { count: inside.reduce((sum, d) => sum + (d?.count ?? 0), dir.files.length), exact: inside.every((d) => d?.exact) });
+  }
 
   let text = '';
-  let hidden = 0;
+  let hidden = refused;
   let unnamed = 0;
   let cut = false;
   const closed: string[] = [];
@@ -140,9 +156,9 @@ export async function projectMap(folders: Folder[], requested: string, timeLimit
       if (open.has(shown)) await print(all.get(shown)!);
       else if (ignored.has(shown)) text += `${shown}/ not opened: .gitignore leaves it out\n`;
       else {
-        const { count, exact } = filesBelow(shown);
+        const inside = below.get(shown);
         closed.push(shown);
-        text += `${shown}/ not opened: ${all.has(shown) ? `${exact ? '' : 'more than '}${count} files` : 'not counted'}\n`;
+        text += `${shown}/ not opened: ${inside ? `${inside.exact ? '' : 'more than '}${inside.count} files` : 'not counted'}\n`;
       }
     }
   };
@@ -152,7 +168,7 @@ export async function projectMap(folders: Folder[], requested: string, timeLimit
     closed.length > 0 && 'Some folders are not opened, because the project is large. Call project_map with one of them to see inside.',
     cut && 'The list is cut, because one folder holds too much. Use list_directory or search_files there.',
     unnamed > 0 && `${unnamed} source files are listed without the names in them. Call project_map with a smaller folder to get those.`,
-    hidden > 0 && `${hidden} files are not shown: protected, or refused by the system.`,
+    hidden > 0 && `${hidden} files or folders are not shown: protected, or refused by the system.`,
   ].filter(Boolean);
   return { info: { path: start.shown, files: complete ? found : `more than ${found}`, ...(notes.length > 0 && { note: notes.join(' ') }) }, text };
 }

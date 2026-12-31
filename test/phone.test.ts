@@ -5,8 +5,8 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getChange, listWaiting, propose } from '../src/core/changes.ts';
-import { setAuto } from '../src/core/auto.ts';
-import { listFolders, shareFolder } from '../src/core/folders.ts';
+import { setAccess, setAuto } from '../src/core/auto.ts';
+import { accessOf, listFolders, shareFolder } from '../src/core/folders.ts';
 import { createPin, forgetPhone, getPhone } from '../src/core/phone.ts';
 import { openStore, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
@@ -176,4 +176,33 @@ test('the phone can take rights away from the AI, but not give any', async () =>
   expect((await ask('/share/add', { path: root, access: 'ask', token }, { cookie })).status).toBe(403);
   expect((await ask('/folder/notes/unshare', { token }, { cookie })).status).toBe(303);
   expect(listFolders(store)).toEqual([]);
+});
+
+test('what changes while a form is still on its way counts', async () => {
+  // Sends only the headers, then runs `meanwhile`, and only then sends the form.
+  const askSlowly = (url: string, form: Record<string, string>, headers: Headers, meanwhile: () => void) =>
+    new Promise<number>((resolve, reject) => {
+      const body = new URLSearchParams(form).toString();
+      const all = Object.fromEntries(Object.entries({ ...FROM_PHONE, ...headers, 'content-length': String(body.length) }).filter((e): e is [string, string] => e[1] !== undefined));
+      const req = http.request(local + url, { method: 'POST', headers: all }, (res) => res.resume().on('end', () => resolve(res.statusCode!)));
+      req.on('error', reject).flushHeaders();
+      setTimeout(() => (meanwhile(), req.end(body)), 200);
+    });
+
+  const guesses = await Promise.all(Array.from({ length: 30 }, () => askSlowly('/pin', { pin: wrongPin(), to: '/' }, {}, () => {})));
+  expect(guesses.filter((status) => status === 403), 'five tries, also when they come at once').toHaveLength(5);
+  expect((await signIn()).status).toBe(429);
+
+  pin = createPin(store, URL_);
+  const cookie = cookieOf(await signIn());
+  const token = /name="token" value="([^"]+)"/.exec((await ask('/folder/notes', undefined, { cookie })).body)![1]!;
+  setAccess(store, 'notes', 'auto');
+  expect(await askSlowly('/folder/notes/access', { access: 'ask', token }, { cookie }, () => setAccess(store, 'notes', 'read'))).toBe(403);
+  expect(accessOf(listFolders(store)[0]!)).toBe('read');
+  expect(await askSlowly('/folder/notes/unshare', { token }, { cookie }, () => forgetPhone(store)), 'signed out in the meantime').toBe(403);
+  expect(listFolders(store)).toHaveLength(1);
+
+  pin = createPin(store, URL_);
+  await askSlowly('/pin', { pin: wrongPin(), to: '/' }, {}, () => forgetPhone(store));
+  expect(getPhone(store), 'stays off').toBeNull();
 });

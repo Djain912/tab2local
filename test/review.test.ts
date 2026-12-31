@@ -1,12 +1,14 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { Storage } from '../src/auth/storage.ts';
 import { approve } from '../src/core/apply.ts';
 import { changeFiles, changeHash, closePending, getChange, listWaiting, propose } from '../src/core/changes.ts';
 import { usePairingCode } from '../src/auth/pairing.ts';
-import { accessOf, listFolders, shareFolder } from '../src/core/folders.ts';
+import { accessOf, listFolders, shareFolder, unshareFolder } from '../src/core/folders.ts';
 import { saveOutput, startRun } from '../src/core/runs.ts';
 import { openStore, setMeta, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
@@ -452,13 +454,13 @@ test('a whole session is undone at once, and what cannot be undone is named', as
 
   // Work that came after a change is never overwritten.
   write(root, { 's2.txt': 'my own work\n' });
-  const result = await post(`/session/${session}/undo`, { token });
+  const result = await post(`/session/${session}/undo`, hiddenOf(body));
   expect(result).toMatchObject({ status: 409, body: expect.stringContaining('“s2.txt TWO” is not undone: notes/s2.txt was changed after this was applied') });
   expect([file('s1.txt'), file('s2.txt'), file('s4.txt')]).toEqual(['one\n', 'my own work\n', 'x\n']);
   expect(existsSync(path.join(root, 's3.txt'))).toBe(false);
   expect(getChange(store, waiting).status).toBe('pending');
   write(root, { 's2.txt': 'TWO\n' });
-  expect((await post(`/session/${session}/undo`, { token })).headers.location).toBe(`/session/${session}`);
+  expect((await post(`/session/${session}/undo`, hiddenOf(result.body))).headers.location).toBe(`/session/${session}`);
   expect(file('s2.txt')).toBe('two\n');
   expect((await get(`/session/${session}`)).body).toContain('Nothing here can be undone');
   expect((await get('/session/0123456789ab')).status).toBe(404);
@@ -472,4 +474,94 @@ test('a pause of an hour starts a new session', () => {
   const c = make();
   expect([a, b, c].map((id) => getChange(store, id).session)).toEqual([a, a, c]);
   for (const id of [a, b, c]) closePending(store, id, 'discarded');
+});
+
+/** Every hidden field of a page's own form, as a browser sends them. */
+const hiddenOf = (body: string) => Object.fromEntries(Array.from(body.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g), (m) => [m[1]!, m[2]!]));
+
+describe('undoing a session', () => {
+  const by = 'ai at undo.example';
+  const edit = (title: string, files: Record<string, [from: string | null, to: string]>) => {
+    const { id } = propose(store, title, Object.entries(files).map(([name, [from, to]]) => ({ path: `notes/${name}`, base_sha256: from === null ? null : sha256(from), content: to })), by);
+    approve(store, id, changeHash(changeFiles(store, id)));
+    return id;
+  };
+  const read = (name: string) => readFileSync(path.join(root, name), 'utf8');
+  const open = async (id: string) => {
+    const url = `/session/${getChange(store, id).session}`;
+    return { url, form: hiddenOf((await get(url)).body) };
+  };
+  beforeEach(() => void store.db.prepare("UPDATE changes SET client = 'earlier' WHERE client = ?").run(by));
+
+  test('covers only what the page listed', async () => {
+    const first = edit('first', { 'u1.txt': [null, '1\n'] });
+    edit('second', { 'u2.txt': [null, '2\n'] });
+    const { url, form } = await open(first);
+    const late = edit('late', { 'u3.txt': [null, '3\n'] });
+    expect((await post(url + '/undo', form)).status).toBe(303);
+    expect([getChange(store, first).status, getChange(store, late).status]).toEqual(['undone', 'applied']);
+    expect(read('u3.txt')).toBe('3\n');
+  });
+
+  test('says why an older change stays, and does not blame the user for it', async () => {
+    const first = edit('first', { 'v1.txt': [null, 'one\n'] });
+    edit('second', { 'v1.txt': ['one\n', 'two\n'], 'v2.txt': [null, 'x\n'] });
+    write(root, { 'v2.txt': 'my own\n' });
+    const { url, form } = await open(first);
+    const { status, body } = await post(url + '/undo', form);
+    expect(status).toBe(409);
+    expect(body).toContain('“second” is not undone: notes/v2.txt was changed after this was applied');
+    expect(body).toContain('“first” is not undone: “second” changed the same file later and stays');
+    expect([read('v1.txt'), read('v2.txt')]).toEqual(['two\n', 'my own\n']);
+  });
+
+  test.runIf(process.platform === 'win32')('a locked file holds up nothing else, and is reported as it is', async () => {
+    const first = edit('first', { 'w1.txt': [null, 'one\n'] });
+    edit('second', { 'w2.txt': [null, 'two\n'] });
+    edit('third', { 'w3.txt': [null, 'three\n'] });
+    const { url, form } = await open(first);
+    const lock = spawn('powershell', ['-NoProfile', '-Command', `$f = [IO.File]::Open('${path.join(root, 'w3.txt').replaceAll("'", "''")}', 'Open', 'Read', 'Read'); 'locked'; Start-Sleep 60`]);
+    await once(lock.stdout, 'data');
+    const start = Date.now();
+    const { status, body } = await post(url + '/undo', form);
+    expect(Date.now() - start).toBeLessThan(5000);
+    lock.kill();
+    await once(lock, 'exit');
+    expect(status).toBe(409);
+    expect(body).toMatch(/“third” is not undone/);
+    expect(body.match(/role="alert"/g)).toHaveLength(1);
+    expect([existsSync(path.join(root, 'w1.txt')), existsSync(path.join(root, 'w2.txt')), existsSync(path.join(root, 'w3.txt'))]).toEqual([false, false, true]);
+  }, 30_000);
+});
+
+test('a folder with characters that cannot be seen is shared, and a refused name keeps what was chosen', async () => {
+  for (const name of ['my\u00a0project', '\u3000japan', 'family \u{1F468}\u200d\u{1F469}', 'soft\u00adhyphen', "it's & co"]) {
+    const dir = path.join(path.dirname(root), 'odd', name);
+    mkdirSync(dir, { recursive: true });
+    const page = await get(`/share?at=${encodeURIComponent(dir)}`);
+    const form = Object.fromEntries(Object.entries(hiddenOf(page.body)).map(([k, v]) => [k, v.replaceAll('&#39;', "'").replaceAll('&amp;', '&')]));
+    expect(form.path, name).toBe(dir);
+    const refused = await post('/share/add', { ...form, access: 'read', name: 'my project' });
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatch(/value="read" checked/);
+    expect(refused.body).toMatch(/name="name" value="my project"/);
+    expect((await post('/share/add', { ...form, access: 'read', name: 'odd' })).status, name).toBe(303);
+    expect(listFolders(store).find((f) => f.alias === 'odd')).toMatchObject({ path: dir, mode: 'read' });
+    unshareFolder(store, 'odd');
+  }
+});
+
+test('a change says where its folder is when the name now belongs to another one', async () => {
+  const { id } = proposal('new\n');
+  const other = path.join(path.dirname(root), 'other-notes');
+  mkdirSync(other);
+  expect((await get(`/change/${id}`)).body).not.toContain('was proposed');
+  unshareFolder(store, 'notes');
+  shareFolder(store, other, 'notes', 'propose');
+  const { body } = await get(`/change/${id}`);
+  expect(body).toContain('“notes” was another folder when this was proposed');
+  expect(body.replace(/<wbr>/g, '')).toContain(root);
+  unshareFolder(store, 'notes');
+  shareFolder(store, root, 'notes', 'propose');
+  closePending(store, id, 'discarded');
 });

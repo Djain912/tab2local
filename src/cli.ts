@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { readdirSync, realpathSync } from 'node:fs';
+import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -182,37 +183,54 @@ function quoted(arg: string): string {
 }
 
 /** Runs what the user typed and keeps a copy of what it prints for the chats. */
+/**
+ * The file in `dir` that cmd.exe would run in place of an installed program with the same name, because it looks there first.
+ * PowerShell does not, so "peekfile run" in front of a command would otherwise change what runs.
+ */
+function plantedIn(line: string, dir: string): string | undefined {
+  if (process.platform !== 'win32' || process.env.NoDefaultCurrentDirectoryInExePath !== undefined) return undefined;
+  const endings = (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD;.VBS;.JS').toLowerCase().split(';');
+  const here = readdirSync(dir).filter((name) => endings.includes(path.extname(name).toLowerCase()));
+  const commands = Array.from(line.matchAll(/(?:^|[&|(])[\s@(]*"?([^\s"&|()<>\\/:]+)/g), (match) => match[1]!.toLowerCase());
+  return here.find((name) => commands.some((command) => command === name.toLowerCase() || command === path.parse(name).name.toLowerCase()));
+}
+
 async function run(args: string[]): Promise<void> {
   if (args[0] === '--') args.shift();
   if (args.length === 0 || /^(-h|--help)$/.test(args[0]!)) throw new PeekError('Usage: peekfile run <command>, for example: peekfile run npm test');
-  const { folderOf, MAX_OUTPUT, saveOutput, startRun } = await import('./core/runs.ts');
+  const { folderOf, Printed, saveOutput, startRun } = await import('./core/runs.ts');
   const { audit } = await import('./core/audit.ts');
   const store = openStore(defaultDataDir());
   const folder = folderOf(store, realpathSync.native(process.cwd()));
   // One argument is a whole line for the shell, such as "npm test && npm run build".
   const line = args.length === 1 ? args[0]! : args.map(quoted).join(' ');
+  const planted = plantedIn(line, process.cwd());
+  if (planted) throw new PeekError(`This folder has a file named ${planted}, and Windows would run that one instead of an installed program. Nothing was run. If you mean the file, write .\\${planted}`);
   const id = startRun(store, folder, line);
 
   const colors = process.stdout.isTTY && !process.env.NO_COLOR && !process.env.FORCE_COLOR && { FORCE_COLOR: '1' };
   const child = spawn(line, { shell: true, stdio: ['inherit', 'pipe', 'pipe'], env: { ...process.env, ...colors } });
-  let output = '';
+  const printed = new Printed();
   let changed = false;
+  let isKept = false;
   const save = (exitCode?: number) => {
     try {
-      saveOutput(store, id, folder, output, exitCode);
+      isKept = saveOutput(store, id, folder, printed.text, exitCode);
       changed = false;
     } catch (error) {
+      isKept = false;
       if (exitCode !== undefined) console.error('PeekFile could not keep this output for the chat:', (error as Error).message);
     }
   };
   for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]] as const) {
     const decoder = new StringDecoder('utf8');
+    const print = printed.stream();
     from.on('data', (chunk: Buffer) => {
       to.write(chunk);
-      output += decoder.write(chunk);
+      print(decoder.write(chunk));
       changed = true;
-      if (output.length > MAX_OUTPUT * 1.5) output = `[PeekFile dropped the start of this output]\n${output.slice(output.indexOf('\n', output.length - MAX_OUTPUT) + 1)}`;
     });
+    from.on('end', () => print(null));
   }
   // A dev server never ends, so the chats see what it printed so far.
   const timer = setInterval(() => changed && save(), 1000);
@@ -221,7 +239,7 @@ async function run(args: string[]): Promise<void> {
   process.on('SIGTERM', () => child.kill());
   const code = await new Promise<number>((resolve) => {
     child.on('error', (error) => {
-      output += `${error.message}\n`;
+      printed.text += `${error.message}\n`;
       console.error(error.message);
       resolve(1);
     });
@@ -230,7 +248,7 @@ async function run(args: string[]): Promise<void> {
   clearInterval(timer);
   save(code);
   audit(store.dir, { by: 'user', action: 'run', on: [folder.alias], result: `exit code ${code}` });
-  console.error(`\n${code === 0 ? 'Done' : `It ended with exit code ${code}`}. The chats can read this now: ask yours to look at the result.`);
+  console.error(`\n${code === 0 ? 'Done' : `It ended with exit code ${code}`}. ${isKept ? 'The chats can read this now: ask yours to look at the result.' : 'The chats cannot read this. Either the result was deleted, or the folder is no longer shared.'}`);
   process.exitCode = code;
 }
 

@@ -121,7 +121,15 @@ An independent review of the sign-in found 7 defects, none of which gave a stran
 - **Folders can now be shared on the review page.** Before, only the terminal could do that. It is as safe as the switch for automatic approval, which was already there: sign-in, a token in the form, the Origin check, and never from the phone. The rule for the phone is now general: it can take rights from the AI, never give any. Automatic approval cannot be chosen while sharing, because its warnings are on the page of the folder.
 - **A session is guessed from time.** The protocol has no id for a conversation that all chats send. Changes from one app with less than an hour between them belong together. Two conversations in the same app at the same time are mixed, and the page lists every change before the button.
 - **A chat waits until an automatic change is finished.** Before, it stopped waiting at the first status after "pending", so it could be told "applying". The end-to-end test failed now and then because of this.
-- **Undoing a session is one undo after the other**, the last change first. If one fails because its file was edited since, the others still happen and the page names the one that did not. All or nothing would mean that one edited file blocks everything.
+- **Undoing a session is one undo after the other**, the last change first, and only of the changes that the page listed. If one stays because its file was edited since, older changes to the same files stay too, the others still happen, and the page says which and why. All or nothing would mean that one edited file blocks everything. A locked file costs 2 seconds, in which the page answers nobody else.
+
+What the reviews of these parts changed (1 January 2027):
+
+- **The review page reads the whole form before it checks anything.** Before, it read the settings first and then waited for the form. A device that sent its form late could so try any number of PINs, and a choice could be checked against rights that were no longer true.
+- **Output is collected line by line for each stream.** Pieces from the two streams of a program can come in any order, and a key that was cut in two was not recognized.
+- **`peekfile run` refuses a command that is also a file in the folder** (Windows). Setting `NoDefaultCurrentDirectoryInExePath` would be shorter, but npm scripts inherit it, and those often start a `gradlew.bat` next to them.
+- **Values of secret environment variables are hidden in four spellings**: as they are, for addresses, for JSON, and with doubled quotes. More than that is guesswork.
+- **`read_files` does not open a file that cannot fit**, and names in the map end after 80 characters. One file could otherwise fill the whole answer or keep the server busy.
 
 ## Fixed defects of 0.1
 

@@ -1,4 +1,5 @@
 import { closeSync, fstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
+import { setImmediate as breathe } from 'node:timers/promises';
 import { type Folder, fsError, PeekError, type Resolved, resolvePath } from './pathguard.ts';
 import { hasSecretContent } from './secrets.ts';
 import { decodeText, sha256, type Text } from './text.ts';
@@ -77,12 +78,23 @@ export function readFile(folders: Folder[], requested: string, startLine: number
 }
 
 /** Reads several files into one answer. One that cannot be read does not stop the others, and what no longer fits is named. */
-export function readFiles(folders: Folder[], requested: string[]): unknown[] {
+export async function readFiles(folders: Folder[], requested: string[]): Promise<unknown[]> {
   const blocks: unknown[] = [];
   const left: string[] = [];
   let room = MAX_RESULT_CHARS;
-  for (const name of new Set(requested)) {
+  const seen = new Set<string>();
+  for (const name of requested) {
+    // Lets the server answer other calls in between.
+    await breathe();
     try {
+      const { real, stats } = resolvePath(folders, name);
+      if (seen.has(real)) continue;
+      seen.add(real);
+      // A character takes three bytes at most, so this one is not worth opening.
+      if (room < MAX_RESULT_CHARS && Number(stats?.size ?? 0) > room * 3) {
+        left.push(name);
+        continue;
+      }
       const { info, text } = readFile(folders, name, 1, Infinity, room);
       // Only the first one may come in part. Otherwise a file larger than one answer would never be read.
       if (room < MAX_RESULT_CHARS && (info.next_start_line || info.warning)) {

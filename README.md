@@ -91,9 +91,9 @@ peekfile review
   peekfile run npm test
   ```
 
-  Then tell the chat "the tests fail, look at the output". PeekFile takes out what looks like a key and the values of your secret environment variables, but not every secret has a form it knows. Run it inside a shared folder. Results are deleted after 24 hours, or when you press "Delete these results" on the page of the folder.
+  Then tell the chat "the tests fail, look at the output". PeekFile takes out what looks like a key, passwords in addresses, and the values of your secret environment variables, but not every secret has a form it knows. Run it inside a shared folder. Results are deleted after 24 hours, or when you press "Delete these results" on the page of the folder.
 - **Reject with a message.** Write what the chat should do instead, then press Reject. The chat does not get it by itself: tell it "I rejected it, read my message".
-- **Undo a session.** History shows which changes belong together, and one button undoes them all. Chats do not say which conversation a change comes from, so a session is all changes from one app with less than an hour between them. Files you edited since stay as they are.
+- **Undo a session.** History shows which changes belong together, and one button undoes them all. Chats do not say which conversation a change comes from, so a session is all changes from one app with less than an hour between them. If you edited a file since, its change stays, and the page tells you which one.
 
 ## Apply changes automatically
 

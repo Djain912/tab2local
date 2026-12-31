@@ -8,10 +8,12 @@ import { type Run, stateOf } from '../core/runs.ts';
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
+/** For the value of a field, which has to come back exactly as it is. What people read goes through `show`. */
+const attribute = (text: string) => text.replace(/[&<>"']/g, (c) => ENTITIES[c]!);
+
 /** Makes any text safe in HTML and marks characters the reader could not see. Every value from outside goes through here. */
 export const show = (text: string) =>
-  text
-    .replace(/[&<>"']/g, (c) => ENTITIES[c]!)
+  attribute(text)
     .replace(HIDDEN, (c) => `<span class="mark">U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}</span>`);
 
 // The same drawing as docs/logo/logo.svg.
@@ -188,7 +190,7 @@ ${
 }
 
 /** Pick a folder by walking to it or by its path. `refusal` says why the open one cannot be shared. */
-export function sharePage(place: Place, refusal: string, shared: Folder[], waiting: number, token: string, problem?: string): string {
+export function sharePage(place: Place, refusal: string, shared: Folder[], waiting: number, token: string, draft: { access: Access; name: string }, problem?: string): string {
   const link = (path: string, text: string) => `<a href="/share?at=${encodeURIComponent(path)}">${text}</a>`;
   const sharedAs = (path: string) => shared.find((f) => f.path === path)?.alias;
   const here = sharedAs(place.at);
@@ -197,11 +199,11 @@ export function sharePage(place: Place, refusal: string, shared: Folder[], waiti
     ? `<p>This folder is already shared as <a href="/folder/${here}">${show(here)}</a>.</p>`
     : refusal
     ? `<p>${show(refusal)}</p>`
-    : `<form class="settings" method="post" action="/share/add"><input type="hidden" name="token" value="${token}"><input type="hidden" name="path" value="${show(place.at)}">
-${accessChoices(['read', 'ask'], 'ask')}
+    : `<form class="settings" method="post" action="/share/add"><input type="hidden" name="token" value="${token}"><input type="hidden" name="path" value="${attribute(place.at)}">
+${accessChoices(['read', 'ask'], draft.access)}
 <label for="name">Name for the chats</label>
 <p class="meta" id="hint">Leave it empty to use the name of the folder.</p>
-<div class="enter plain"><input id="name" name="name" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="hint"></div>
+<div class="enter plain"><input id="name" name="name" value="${attribute(draft.name)}" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="hint"></div>
 <p class="meta">Everything the AI reads in this folder is sent to its provider.</p>
 <div class="bar"><button class="main">Share this folder</button><a href="/">Cancel</a></div>
 </form>`;
@@ -214,7 +216,7 @@ ${problem ? `<p class="note" role="alert">${show(problem)}</p>` : ''}
 <form method="get" action="/share">
 <label for="at">Folder</label>
 <p class="meta" id="how">Paste its path, or walk to it below.</p>
-<div class="enter plain wide"><input id="at" name="at" value="${show(place.at)}" autocomplete="off" spellcheck="false" aria-describedby="how"><button>Open</button></div>
+<div class="enter plain wide"><input id="at" name="at" value="${attribute(place.at)}" autocomplete="off" spellcheck="false" aria-describedby="how"><button>Open</button></div>
 </form>
 <div class="pick">
 <section>
@@ -249,8 +251,10 @@ export function historyPage(changes: ChangeSummary[], sessions: Map<string, numb
 }
 
 export function sessionPage(session: string, changes: ChangeSummary[], waiting: number, token: string, problems: string[]): string {
-  const applied = changes.filter((c) => c.status === 'applied').length;
-  const open = changes.filter((c) => c.closed_at === null).length;
+  // More ids would not fit into a form.
+  const ids = changes.filter((c) => c.status === 'applied').slice(0, 1000).map((c) => c.id);
+  const applied = ids.length;
+  const open = changes.filter((c) => c.status === 'pending').length;
   const rows = changes.map((c) => (c.closed_at === null ? row(c, `<strong>${STATUS[c.status]}</strong>`, ago(c.created_at)) : decided(c)));
   return page(
     'Session',
@@ -262,8 +266,8 @@ ${problems.map((p) => `<p class="note" role="alert">${show(p)}</p>`).join('\n')}
 <ul class="list">${rows.join('\n')}</ul>
 ${
   applied > 0
-    ? `<p>Undoing puts the files back to how they were before ${applied === 1 ? 'this change' : `these ${applied} changes`}. A file that was edited since stays as it is, and you see which one.${open > 0 ? ` ${count(open, 'change')} that ${open === 1 ? 'waits' : 'wait'} for you ${open === 1 ? 'is' : 'are'} not touched.` : ''}</p>
-<form class="bar" method="post" action="/session/${session}/undo"><input type="hidden" name="token" value="${token}"><button class="main">Undo ${count(applied, 'change')}</button><a href="/history">Back to history</a></form>`
+    ? `<p>Undoing puts the files back to how they were before ${applied === 1 ? 'this change' : `these ${applied} changes`}. If you edited a file since, its change stays as it is, and you see which one.${open > 0 ? ` ${count(open, 'change')} that ${open === 1 ? 'waits' : 'wait'} for you ${open === 1 ? 'is' : 'are'} not touched.` : ''}</p>
+<form class="bar" method="post" action="/session/${session}/undo"><input type="hidden" name="token" value="${token}"><input type="hidden" name="changes" value="${ids.join(' ')}"><button class="main">Undo ${count(applied, 'change')}</button><a href="/history">Back to history</a></form>`
     : '<p>Nothing here can be undone. <a href="/history">Back to history</a></p>'
 }`,
   );
@@ -355,6 +359,7 @@ export function changePage(
   change: ChangeSummary,
   files: ChangeFile[],
   form: { token: string; hash: string },
+  folders: Folder[],
   waiting: ChangeSummary[],
   sessions: Map<string, number>,
   problem?: string,
@@ -392,7 +397,9 @@ export function changePage(
     : change.status === 'rejected' && change.note ? 'The chat does not get this by itself. Tell it: “I rejected it, read my message.”'
     : '';
   const said = change.status === 'applied' ? '' : change.status === 'rejected' && change.note ? `You wrote: “${change.note}”` : change.note;
-  const notes = [problem, [said, advice].filter(Boolean).join(' ')].filter((n): n is string => Boolean(n));
+  // The name of a folder can be given to another one while a change waits.
+  const moved = new Map(files.map((f) => [f.path.split('/')[0]!, f.root] as const).filter(([name, root]) => folders.some((f) => f.alias === name && f.path !== root)));
+  const notes = [problem, [said, advice].filter(Boolean).join(' '), ...Array.from(moved, ([name, root]) => `“${name}” was another folder when this was proposed. These files are in ${root}.`)].filter((n): n is string => Boolean(n));
   return page(
     'Change',
     change.status === 'pending' || interrupted ? 'waiting' : 'history',
