@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { renameSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { sandbox } from './sandbox.ts';
 
@@ -11,6 +12,10 @@ test('share, folders, unshare and their errors', () => {
   expect(cli('unshare', 'my-notes').status).toBe(0);
   expect(cli('share', root, '--as', 'notes', '--propose').stdout).toContain('Nothing changes until you approve');
   expect(cli('folders').stdout).toMatch(/^notes\s+propose\s+.*My notes/);
+  expect(cli('doctor')).toMatchObject({ status: 0, stdout: expect.stringMatching(/ok +Folder "notes" \(propose\)[\s\S]*off +Chat websites are not set up/) });
+  renameSync(root, `${root}2`);
+  expect(cli('doctor')).toMatchObject({ status: 1, stdout: expect.stringContaining('problem  Folder "notes" is not there') });
+  renameSync(`${root}2`, root);
   expect(cli('share')).toMatchObject({ status: 1, stderr: expect.stringContaining('Usage: peekfile share') });
   expect(cli('share', 'a', 'b').status).toBe(1);
   expect(cli('nope').stderr).toContain('There is no command "nope"');

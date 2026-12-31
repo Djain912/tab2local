@@ -5,8 +5,10 @@ Newest first within each section. PLAN.md is the original plan. Where this file 
 ## Status
 
 - Phases 0 to 2 are done: local use.
-- Phase 3, sign-in for chat websites, is built and tested on this computer. Its last exit test is still to do: connect claude.ai over the internet, then use it from the phone.
-- **The phone tests of Phase 0 moved to Phase 4**, which is the first phase that needs them.
+- Phase 3, sign-in for chat websites, is built, reviewed and tested on this computer. Exit test still to do: connect claude.ai over the internet.
+- Phase 4, review from the phone, is built and tested on this computer and through Tailscale Serve. Exit test still to do: approve a change on a real phone. **The phone tests of Phase 0 belong to it.**
+- Phase 5, your own relay, is a script and a guide (`deploy/relay.sh`, `docs/RELAY.md`). It has not run on a real server.
+- Phase 6: packaging, `doctor`, the threat model and the workflows are done. Nothing is published. Exit test still to do: someone else installs it from the README alone.
 
 ## Phase 0: go (31 December 2026)
 
@@ -56,10 +58,46 @@ When an app is refused, the terminal that runs `peekfile start` prints the addre
 - **The Apps page** has the pairing button, the list of connected apps and Disconnect. The plan's Settings screen would also list shared folders; `peekfile folders` does that.
 - **A tunnel is not started by PeekFile.** The user runs `tailscale funnel` once. Opening a computer to the internet should be a step the user takes knowingly.
 
+### What the second review changed
+
+An independent review of the sign-in found 7 defects, none of which gave a stranger access. Six are fixed:
+
+- A request that was held open while the user pressed Disconnect is refused when it goes on. The token is checked again right before the tools run.
+- Disconnect also ends a connection that is still being made.
+- The database uses a write-ahead log, so a flood of registrations no longer slows down connected apps. They also have their own limit, apart from strangers.
+- A registration lives for 30 days after the last possible use of its connection, so a renewal in the last month of the year works.
+- The server no longer offers `listChanged`, because every app that listened for it held a request open.
+- A sign-in that ran out says so, and says what to do.
+
 ### Known limits
 
+- If the answer to a renewal is lost for more than 60 seconds, the app has to connect again.
+- `client_secret` of a chat website is stored in clear, because the library compares it. It is useless without a code or a token.
 - Many computers together can still push out a sign-in that is under way, or slow the server down. They get nothing, and connected apps stay connected.
 - An app that has lost its connection and whose registration is gone shows "Remove PeekFile from the chat app and add it again".
+
+## Phase 4: review from the phone (31 December 2026)
+
+- **`peekfile phone` turns it on; it is off by default.** Turning it on shows a PIN of six digits. The computer keeps only a keyed hash of it.
+- **Two locks.** Tailscale Serve lets in only devices of the tailnet, and the page asks for the PIN. The first account that types the right PIN is the only one that gets in after that. Five wrong PINs cost 15 minutes.
+- **What Serve does to headers was checked on this PC.** It overwrites a false `Tailscale-User-Login`, and drops `Tailscale-Funnel-Request` from visitors. Funnel sends no account name, so a review page that is put on Funnel by mistake refuses everyone.
+- **The cookie is `SameSite=Lax`, not `Strict`.** With `Strict`, a link opened from the chat would arrive without the cookie and ask for the PIN each time. Approving stays safe: it needs POST, the right `Origin` and a form token.
+- **No pairing codes from the phone.** A stolen phone could otherwise connect a new app.
+- **The link in the chat appears only while phone review is on.** Otherwise it would lead nowhere on the phone. Apps that cannot show link requests get the address as text.
+- **After the link, the AI gets "waiting for approval" as a normal answer.** An error would make it propose the same change again.
+
+## Phase 5: your own relay (31 December 2026)
+
+- **frp with `https2http` on the computer.** The relay passes on encrypted traffic, and the certificate's key stays here. The source of frp 0.73.0 shows that its last `X-Forwarded-For` value is the visitor's real address, which the rate limit uses. Not tried against a running relay.
+- **One script instead of several files**, because the server may be taken back and has to be rebuilt quickly. Running it again keeps the token and the certificate.
+- **The relay has its own small authority**, and its key is thrown away. Without a CA file, frpc would accept any server.
+- The script was run with stand-ins for the server's commands (`systemctl`, `iptables`, `useradd`), with real `openssl`. The certificate it makes is valid for the relay's name.
+
+## Phase 6: packaging (31 December 2026)
+
+- **Installed with npm.** An own installer would need code signing, or Windows warns about it.
+- **`doctor` asks a public DNS server for the address**, because on a Tailscale device the name leads to the private one. It also warns if the review page answers on the internet.
+- **Releases use npm's trusted publishing**, so there is no npm token that could be stolen.
 
 ## Fixed defects of 0.1
 
@@ -107,9 +145,7 @@ Added: `*.env`, `.envrc`, `.kube`, `.docker`, `.git-credentials`, `.pypirc`, `.p
 ## Left out of 0.1
 
 - `init`: the first command creates what it needs.
-- `doctor`.
 - Marking the changed words inside a changed line.
-- A CI workflow: there is no repository yet.
 
 ## Checked facts
 

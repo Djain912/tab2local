@@ -3,6 +3,12 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import type { Store } from './core/store.ts';
+
+if (Number.parseInt(process.versions.node) < 24) {
+  console.error(`PeekFile needs Node.js 24 or later. This is ${process.versions.node}. You can get it from https://nodejs.org.`);
+  process.exit(1);
+}
 
 // node:sqlite still prints a warning when it loads. It would be the first thing a user sees.
 const emitWarning = process.emitWarning;
@@ -27,6 +33,7 @@ const HELP = `PeekFile: AI chats read your folders and propose changes. You appr
   peekfile review [--port <n>] [--no-open]
                               open the page where you approve changes (default port 8766)
   peekfile undo <change-id>   put back the files of an applied change
+  peekfile doctor             check that everything works together
   peekfile stdio              MCP server for the AI app; the app starts this itself
 
 Data, including copies of changed files for 30 days, is kept in ~/.peekfile (or PEEKFILE_HOME).`;
@@ -42,18 +49,21 @@ function openInBrowser(url: string): void {
     .unref();
 }
 
+/** Whether the review page of this data folder runs at `origin`. */
+async function isOurs(store: Store, origin: string): Promise<boolean> {
+  const { identity } = await import('./http/review.ts');
+  try {
+    const challenge = `?${randomUUID()}`;
+    const answer = await fetch(`${origin}/health${challenge}`, { signal: AbortSignal.timeout(2000), redirect: 'error' });
+    return (await answer.text()) === identity(store, challenge);
+  } catch {
+    return false;
+  }
+}
+
 async function review(port: number, open: boolean): Promise<void> {
-  const { createLogin, HOST, identity, startReview } = await import('./http/review.ts');
+  const { createLogin, HOST, startReview } = await import('./http/review.ts');
   const store = openStore(defaultDataDir());
-  const isOurs = async (origin: string) => {
-    try {
-      const challenge = `?${randomUUID()}`;
-      const answer = await fetch(`${origin}/health${challenge}`, { signal: AbortSignal.timeout(2000), redirect: 'error' });
-      return (await answer.text()) === identity(store, challenge);
-    } catch {
-      return false;
-    }
-  };
   const announce = (origin: string, running: boolean) => {
     const link = origin + createLogin(store);
     console.log(`${running ? 'The review page is already running.' : 'The review page is running. Press Ctrl+C to stop it.'}\n\n  ${link}\n\nThis link works once and for two minutes. Run "peekfile review" again for a new one.`);
@@ -61,14 +71,14 @@ async function review(port: number, open: boolean): Promise<void> {
   };
 
   const last = getMeta(store, 'review_url');
-  if (last && (await isOurs(last))) return announce(last, true);
+  if (last && (await isOurs(store, last))) return announce(last, true);
   try {
     announce((await startReview(store, port)).origin, false);
     // Started by "peekfile start": stop with it, however it ends.
     process.on('disconnect', () => process.exit());
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
-    if (await isOurs(`http://${HOST}:${port}`)) return announce(`http://${HOST}:${port}`, true);
+    if (await isOurs(store, `http://${HOST}:${port}`)) return announce(`http://${HOST}:${port}`, true);
     throw new PeekError(`Port ${port} is used by another program. Choose another one, for example: peekfile review --port ${port + 1}`);
   }
 }
@@ -244,6 +254,15 @@ async function main(): Promise<void> {
       const { undo } = await import('./core/apply.ts');
       const change = undo(openStore(defaultDataDir()), need('<change-id>'));
       console.log(`${change.status === 'undone' ? 'Undone. These files are as they were before:' : change.note}\n${change.files.map((f) => `  ${f.path}`).join('\n')}`);
+      return;
+    }
+    case 'doctor': {
+      const { diagnose } = await import('./doctor.ts');
+      const store = openStore(defaultDataDir());
+      const page = getMeta(store, 'review_url');
+      const results = await diagnose(store, portOf('public-port'), page && (await isOurs(store, page)) ? page : null);
+      for (const [state, text] of results) console.log(`${state.padEnd(7)}  ${text}`);
+      if (results.some(([state]) => state === 'problem')) process.exitCode = 1;
       return;
     }
     case 'stdio': {

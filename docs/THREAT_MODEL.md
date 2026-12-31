@@ -1,0 +1,39 @@
+# Threat model
+
+What PeekFile protects: the files in shared folders cannot change without your approval, and nothing outside those folders can be read.
+
+## Who can do what
+
+| Who | Can | Cannot |
+|---|---|---|
+| An AI app you connected | List, search and read shared folders. Propose changes, if the folder allows it. Withdraw a waiting change | Write, delete or run anything. Approve. Open files that look like secrets. Leave a shared folder |
+| Someone on the internet | Open the sign-in page. Register one of the known chat websites | Read anything. Connect without a pairing code from your computer. Reach the review page |
+| Another device of your Tailscale account | Open the PIN page | See or approve a change without the PIN. Make pairing codes |
+| Another account in your tailnet | See that the page exists. Try PINs until you have used yours | Anything after that |
+| Your own relay, if you use one | See when and from where someone connects. Slow down or stop the traffic | Read it, as long as the CAA record in docs/RELAY.md is in place |
+| You, on this computer | Everything | |
+
+## How
+
+- **Two processes.** The one that talks to AI apps and the internet does not contain the code that writes files. A test checks this on every change. The review page runs in the other one, on its own port, and refuses requests that came through a tunnel, except from Tailscale Serve once you turned phone review on.
+- **Approval covers exact content.** It is bound to a hash of the paths, the old text and the new text. If a file changed in the meantime, nothing is written.
+- **One guard for every path.** It resolves links and short names first, and then checks the real path against the folder and the list of secret names.
+- **Pairing.** Only chat websites on a fixed list can register, so the result of a sign-in cannot go to a stranger. Every connection needs a new code, which works once and for two minutes.
+- **Tokens** are random, stored as hashes, last one hour, and are looked up on every request, so Disconnect works at once. A renewal token that is used again later ends the connection.
+- **Phone review** needs a device of your Tailscale account and a PIN. After five wrong PINs there is a wait of 15 minutes. A new PIN signs out every device.
+- **Pages have no JavaScript**, and everything from outside is escaped. Characters that you could not see are shown as marks.
+- **Logs** hold names, paths and results, never file content, tokens, codes or PINs.
+
+## What it does not protect from
+
+- **The AI provider.** Everything the AI reads goes there.
+- **Other tools in the same chat.** They can pass on what the AI read. A text in a file can try to talk the AI into it. Share narrow folders.
+- **Approving without reading.** Files that can run code are marked and come first, but you decide.
+- **Programs under your own account.** They can change files, and PeekFile's data, without PeekFile.
+- **A program that swaps a folder for a link** in the moment between check and write. Node.js cannot fully rule this out on Windows. Do not share folders that untrusted programs write to.
+- **Secrets in ordinary files.** Names and known patterns are found, a password in `notes.txt` is not.
+- **A flood from many computers.** It can slow the sign-in page or push out a sign-in that is under way. It gives no access.
+
+## Reviews
+
+Two independent reviews by separate AI agents, which attacked the running code and were not told what to expect, on 31 December 2026: the local parts of 0.1 (12 defects) and sign-in over the internet (7 defects, none of which gave a stranger access). All were fixed except one, which `docs/DECISIONS.md` lists as a known limit. **No person outside the project has reviewed PeekFile yet.**

@@ -1,0 +1,11 @@
+{
+  "name": "peekfile",
+  "owner": { "name": "PeekFile" },
+  "plugins": [
+    {
+      "name": "peekfile",
+      "source": "./plugin",
+      "description": "Reads the folders you share and proposes changes to them. You approve each one."
+    }
+  ]
+}

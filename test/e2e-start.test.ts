@@ -40,6 +40,7 @@ test('start, pair, use and revoke, each from its own process', async () => {
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_folders', arguments: {} } }),
       });
     expect(await (await list()).text()).toContain('notes');
+    expect(cli('doctor', '--public-port', '18765')).toMatchObject({ status: 0, stdout: expect.stringMatching(/ok +The review page runs at http:\/\/127\.0\.0\.1:18767\nok +Runs at http:\/\/127\.0\.0\.1:18765[\s\S]*Connected chat websites: claude\.ai/) });
 
     expect(cli('revoke').stdout).toContain('claude.ai');
     expect(cli('revoke', 'chatgpt.com')).toMatchObject({ status: 1, stderr: expect.stringContaining('chatgpt.com') });

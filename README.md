@@ -53,11 +53,30 @@ Chat websites reach your computer over the internet, so this needs a tunnel. The
 3. In the chat app, add a custom connector with the address that `peekfile start` shows. It ends in `/mcp`.
 4. The app opens a sign-in page that asks for a pairing code. Press "New pairing code" under Apps on the review page, or run `peekfile pair`, and type the code.
 
-You approve changes on this computer, not in the chat. The review page is never on the internet.
+You approve changes on the review page, not in the chat. That page is never on the internet.
 
 These apps can sign in: Claude, ChatGPT, Mistral, Perplexity, Grok, and programs on your own computer. Others are refused.
 
 To cut access, press Disconnect under Apps, or run `peekfile revoke --all`. To take the computer off the internet, stop `peekfile start` and run `tailscale funnel reset`.
+
+If something does not work, run `peekfile doctor`. It checks the address from outside too.
+
+You can also use [your own relay and domain](docs/RELAY.md) instead of Tailscale Funnel.
+
+## Approve from your phone
+
+Your phone reaches the review page through Tailscale, which only lets in your own devices. The page also asks for a PIN.
+
+1. On the computer, run this once:
+
+   ```
+   tailscale serve --bg --https=8443 8766
+   ```
+
+2. Run `peekfile phone`. It shows the address and the PIN.
+3. Install Tailscale on the phone, sign in with the same account and open that address while PeekFile runs on the computer.
+
+From then on, the AI gives you a link in the chat for each change it proposes. `peekfile phone --off` turns this off again.
 
 ## Commands
 
@@ -70,8 +89,10 @@ To cut access, press Disconnect under Apps, or run `peekfile revoke --all`. To t
 | `peekfile undo <change-id>` | Undoes a change without the review page |
 | `peekfile connect` | Shows how to connect an AI app on this computer |
 | `peekfile start [--url <address>]` | Lets chat websites connect, and opens the review page |
+| `peekfile phone [--url <address> \| --off]` | Lets your phone open the review page, and makes a new PIN |
 | `peekfile pair` | Makes a pairing code. It works once and for two minutes |
 | `peekfile revoke [<site> \| --all]` | Lists connected chat websites, or cuts their access |
+| `peekfile doctor` | Checks that everything works together |
 
 ## What happens to a change
 
@@ -103,4 +124,6 @@ One limit on Windows: an approved file is replaced by a new one that gets the pe
 
 ## Development
 
-See `CLAUDE.md` for the rules, `PLAN.md` for the plan and `docs/DECISIONS.md` for what was decided and why.
+See `docs/THREAT_MODEL.md` for what is protected and how, `CLAUDE.md` for the rules, `PLAN.md` for the plan and `docs/DECISIONS.md` for what was decided and why.
+
+License: Apache-2.0.

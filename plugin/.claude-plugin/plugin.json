@@ -1,0 +1,8 @@
+{
+  "name": "peekfile",
+  "description": "Reads the folders you share and proposes changes to them. You approve each one. Needs the peekfile command from npm.",
+  "license": "Apache-2.0",
+  "mcpServers": {
+    "peekfile": { "command": "peekfile", "args": ["stdio"] }
+  }
+}
