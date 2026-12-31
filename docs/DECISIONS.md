@@ -150,6 +150,10 @@ HTML, CSS and a few lines of script, with no build step, no dependency and no fo
 
 It says "Tested" only for what was tried in a real chat, so change those words when another chat was tried. Before it is published, the first setup step needs a link to the source code, because PeekFile is not on npm.
 
+Its motion is CSS, tied to scrolling where the browser supports that, and the page is complete without it. The demo stops at the proposal and never approves by itself, because that is the point of PeekFile.
+
+It does not promise that a web chat always works after an agent limit. On 2027-01-01 [Claude](https://support.claude.com/en/articles/11145838) counted Claude Code and its chat together, and [ChatGPT](https://learn.chatgpt.com/docs/pricing) could count Codex and most chat use together. Check both pages again before publishing.
+
 ## Left out of 0.1
 
 - `init`: the first command creates what it needs.

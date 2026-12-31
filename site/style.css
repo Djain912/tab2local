@@ -2,8 +2,8 @@
   --sans: "Segoe UI Variable Display", "SF Pro Display", -apple-system, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
   --mono: "Cascadia Mono", ui-monospace, "SF Mono", Consolas, monospace;
 }
-.dark { --bg: #000; --ink: #fff; --soft: #a6a6a6; --line: #2b2b2b; --raised: #0e0e0e; --add: #0d2a16; --add-ink: #7fd193; }
-.light { --bg: #fff; --ink: #000; --soft: #595959; --line: #dcdcdc; --raised: #f5f5f5; --add: #e3f5e6; --add-ink: #17692c; --del: #fdeaea; --del-ink: #a8232b; }
+.dark { --bg: #000; --ink: #fff; --soft: #a6a6a6; --line: #2b2b2b; --raised: #0e0e0e; --bubble: #1d1d1d; --add: #0d2a16; --add-ink: #7fd193; }
+.light { --bg: #fff; --ink: #000; --soft: #595959; --line: #dcdcdc; --raised: #f5f5f5; --bubble: #f0f0f0; --add: #e3f5e6; --add-ink: #17692c; --del: #fdeaea; --del-ink: #a8232b; }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 4rem; background: #000; -webkit-text-size-adjust: 100%; }
@@ -16,7 +16,9 @@ ul, ol { list-style: none; }
 h1, h2 { font-weight: 600; text-wrap: balance; }
 h1 { font-size: clamp(2.75rem, 8vw, 6.5rem); line-height: .98; letter-spacing: -.045em; }
 h1 span { display: block; }
-section > .wrap > h2, .split h2, .intro h2 { font-size: clamp(2.125rem, 4.8vw, 4rem); line-height: 1.02; letter-spacing: -.035em; }
+/* The outer span hides the line that rises into it, with room for g and y. */
+h1 > span { overflow: clip; padding-bottom: .2em; margin-bottom: -.2em; }
+section > .wrap > h2, .split h2, .intro h2, .relay h2 { font-size: clamp(2.125rem, 4.8vw, 4rem); line-height: 1.02; letter-spacing: -.035em; }
 h3 { font-size: 1.1875rem; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
 p { color: var(--soft); text-wrap: pretty; }
 a { color: inherit; }
@@ -53,7 +55,7 @@ code, pre { font-family: var(--mono); font-size: .875rem; }
 .pane { min-width: 0; padding: 1.25rem 1.5rem 1.75rem; }
 .pane h2 { margin-bottom: 1.5rem; color: var(--soft); font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
 .chat p { margin-top: 1rem; color: var(--ink); }
-.chat .you { margin: 0 0 1.25rem; padding: .75rem 1rem; border-radius: 6px; background: #1d1d1d; }
+.chat .you { margin: 0 0 1.25rem; padding: .75rem 1rem; border-radius: 6px; background: var(--bubble); }
 .calls { padding-left: 1rem; border-left: 1px solid var(--line); color: var(--soft); font: .8125rem/1.9 var(--mono); }
 .calls span { color: var(--ink); }
 .review { margin-block: -1.25rem; padding-block: 2.5rem; border-radius: 6px; }
@@ -73,9 +75,30 @@ code, pre { font-family: var(--mono); font-size: .875rem; }
 .lines .new { background: var(--add); color: var(--ink); animation: arrive .5s ease-out; }
 @keyframes arrive { from { background: #2f8a4b; } }
 
+.demo[data-state="rejected"] .diff { opacity: .55; }
+
+/* Stacked by default. With scroll animations it becomes one pinned scene, see the end. */
+.relay { padding: 0; }
+.stop, .go { padding-block: clamp(4.5rem, 10vw, 8.5rem); }
+.stop { border-top: 1px solid var(--line); }
+.relay .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem clamp(2rem, 5vw, 5rem); align-items: center; width: 100%; }
+.relay h2 + p { max-width: 34rem; margin-top: 1.5rem; font-size: 1.1875rem; }
+.mock { min-height: 19rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 6px; }
+.mock h3 { margin-bottom: 1.25rem; color: var(--soft); font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
+.log { font: .875rem/1.5 var(--mono); }
+.log li { padding: .375rem .75rem; }
+.log .halt { margin-top: .75rem; border-radius: 4px; background: var(--ink); color: var(--bg); }
+.meter { display: flex; align-items: center; gap: 1rem; margin-top: 1.75rem; padding-inline: .75rem; font-size: .9375rem; }
+.meter span { flex: 1; height: .375rem; background: linear-gradient(var(--ink), var(--ink)) no-repeat var(--line) 0 0 / 100% 100%; }
+.logos { display: flex; gap: 1.5rem; margin-top: 2rem; }
+.logos svg { width: 1.75rem; height: 1.75rem; }
+.ring { display: none; }
+.after { padding-top: clamp(2rem, 4vw, 3rem); }
+.after .facts { margin-top: 0; }
+
 .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2.5rem, 6vw, 6rem); align-items: start; }
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5rem 2rem; margin-top: clamp(2.5rem, 5vw, 4rem); counter-reset: step; }
-.steps li { padding-top: 1.25rem; border-top: 1px solid var(--ink); counter-increment: step; }
+.steps li { padding-top: 1.25rem; background: linear-gradient(var(--ink), var(--ink)) no-repeat 0 0 / 100% 1px; counter-increment: step; }
 .steps li::before { content: counter(step); display: block; margin-bottom: 1.75rem; color: var(--soft); }
 .steps p { margin-top: .375rem; }
 figure { margin-top: clamp(2.5rem, 5vw, 4rem); }
@@ -111,7 +134,7 @@ details:last-child { border-bottom: 1px solid var(--line); }
 summary { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding-block: 1.125rem; font-size: 1.1875rem; font-weight: 600; letter-spacing: -.01em; cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; font-size: 1.5rem; font-weight: 400; line-height: 1; }
-details[open] summary::after { content: "−"; }
+details[open] summary::after { rotate: 45deg; }
 details p { max-width: 40rem; padding-bottom: 1.5rem; }
 
 .setup { display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(2rem, 5vw, 5rem); margin-top: clamp(2.5rem, 5vw, 4rem); }
@@ -132,7 +155,7 @@ footer p { font-size: .9375rem; }
 @media (max-width: 64rem) {
   .demo { grid-template-columns: 1fr; }
   .review { margin: 0 -1px; }
-  .split { grid-template-columns: minmax(0, 1fr); }
+  .split, .relay .wrap { grid-template-columns: minmax(0, 1fr); }
   .steps { grid-template-columns: 1fr 1fr; }
   .chats { grid-template-columns: 1fr; }
   .chats li { display: grid; grid-template-columns: 2.5rem 1fr auto; align-items: center; gap: 1rem; padding-block: 1.125rem; }
@@ -142,6 +165,9 @@ footer p { font-size: .9375rem; }
 }
 @media (max-width: 40rem) {
   .top nav { display: none; }
+  .mock { min-height: 0; padding: 1.125rem; }
+  .relay h2 + p { margin-top: 1rem; font-size: 1.0625rem; }
+  .logos { margin-top: 1.25rem; }
   .top .button { margin-left: auto; }
   .steps, .access, .facts > div, .setup { grid-template-columns: minmax(0, 1fr); }
   .steps { gap: 1.75rem; }
@@ -153,4 +179,121 @@ footer p { font-size: .9375rem; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .lines .new { animation: none; }
+}
+
+/* Motion. Everything above is complete without it. */
+@keyframes rise { from { translate: 0 110%; } }
+@keyframes appear { from { opacity: 0; translate: 0 .75rem; } }
+@keyframes draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes open { from { clip-path: inset(50% round 7rem 0); } to { clip-path: inset(0 round 6px); } }
+@keyframes invite { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink) 45%, transparent); } to { box-shadow: 0 0 0 1rem transparent; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root { --out: cubic-bezier(.16, 1, .3, 1); interpolate-size: allow-keywords; }
+  .button, .copy, .top nav a { transition: background-color .2s, border-color .2s, color .2s, scale .2s; }
+  .button:active, .copy:active { scale: .96; }
+  .diff { transition: opacity .3s; }
+  summary::after { transition: rotate .3s var(--out); }
+  details::details-content { block-size: 0; overflow: clip; transition: block-size .4s var(--out), content-visibility .4s allow-discrete; }
+  details[open]::details-content { block-size: auto; }
+
+  .top .rings { animation: draw 1.6s ease-in-out backwards; }
+  h1 > span > span { animation: rise 1s var(--out) backwards; }
+  h1 > span + span > span { animation-delay: .12s; }
+  .lead { animation: appear .8s var(--out) .45s backwards; }
+
+  .staged .you { animation: appear .5s var(--out) .1s backwards; }
+  .staged .calls li { animation: type .5s steps(24) .7s backwards; }
+  .staged .calls li + li { animation-delay: 1.25s; }
+  .staged .review { animation: open .9s var(--out) 1.8s backwards; }
+  .staged .diff li { animation: type .35s linear 2.2s backwards; }
+  .staged .diff .del { animation-delay: 2.45s; }
+  .staged .diff .add { animation-delay: 2.65s; }
+  .staged .chat p:last-child { animation: appear .5s var(--out) 2.9s backwards; }
+  .staged .review .actions { animation: appear .5s var(--out) 3s backwards; }
+  .staged button[data-go="applied"] { animation: invite 1.3s ease-out 3.6s 3; }
+  #demo:not(.play) * { animation-play-state: paused; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+@supports (animation-timeline: view()) {
+  @keyframes grow { from { scale: 0 1; } }
+  @keyframes unmask { from { clip-path: inset(0 0 100%); translate: 0 .4em; } to { clip-path: inset(-.1em -.1em -.25em); } }
+  @keyframes line { from { background-size: 0 1px; } }
+  @keyframes dim { from { opacity: .2; } }
+  @keyframes land { from { opacity: 0; scale: .5; rotate: -30deg; } }
+  @keyframes widen { from { clip-path: inset(14% 22% round 40% 0); } to { clip-path: inset(0 round 6px); } }
+
+  .top::after { content: ""; position: absolute; inset: auto 0 -1px; height: 1px; background: var(--ink); transform-origin: 0 0; animation: grow linear; animation-timeline: scroll(root); }
+
+  section > .wrap > h2, .intro h2, .faq h2 { animation: unmask ease-out both; animation-timeline: view(); animation-range: entry 20% cover 28%; }
+
+  .steps li { animation: line linear both; animation-timeline: view(); }
+  .steps li > *, .steps li::before { animation: dim linear both; animation-timeline: --step; }
+  .steps li { view-timeline: --step; }
+  .steps li, .steps li > *, .steps li::before { animation-range: cover 12% cover 28%; }
+  .steps li:nth-child(2), .steps li:nth-child(2) > *, .steps li:nth-child(2)::before { animation-range: cover 18% cover 34%; }
+  .steps li:nth-child(3), .steps li:nth-child(3) > *, .steps li:nth-child(3)::before { animation-range: cover 24% cover 40%; }
+  .steps li:nth-child(4), .steps li:nth-child(4) > *, .steps li:nth-child(4)::before { animation-range: cover 30% cover 46%; }
+  figure img { animation: widen ease-out both; animation-timeline: view(); animation-range: entry 0% cover 42%; }
+
+  .access { view-timeline: --access; }
+  .access li::before { animation: type linear both; animation-timeline: --access; animation-range: cover 22% cover 30%; }
+  .access li:nth-child(2)::before { animation-range: cover 27% cover 35%; }
+  .access li:nth-child(3)::before { animation-range: cover 32% cover 40%; }
+  .access li:nth-child(4)::before { animation-range: cover 37% cover 45%; }
+
+  .chats svg { animation: land ease-out both; animation-timeline: view(); animation-range: entry 0% cover 26%; }
+  .chats li:nth-child(2) svg { animation-range: entry 0% cover 29%; }
+  .chats li:nth-child(3) svg { animation-range: entry 0% cover 32%; }
+  .chats li:nth-child(4) svg { animation-range: entry 0% cover 35%; }
+  .chats li:nth-child(5) svg { animation-range: entry 0% cover 38%; }
+
+  /* The end is counted from the entry, because the last box never gets far up the screen. */
+  .code pre { animation: type steps(40) both; animation-timeline: view(); animation-range: entry 40% entry 220%; }
+}
+}
+
+/* The pinned scene: the agent runs out, then the logo opens onto the web chat. Only where both halves fit on the screen. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 42rem) and (min-width: 22rem), (prefers-reduced-motion: no-preference) and (min-height: 32rem) and (min-width: 64.01rem) {
+@supports (animation-timeline: view()) {
+  @keyframes fill { from { background-size: 35% 100%; } }
+  @keyframes halt { from { opacity: 0; scale: .94; } }
+  @keyframes leave { to { opacity: .15; } }
+  @keyframes eye {
+    from { clip-path: inset(50% round 0); }
+    25%, 35% { clip-path: inset(calc(50% - 2rem) calc(50% - 2rem) round 2.1rem 0); animation-timing-function: ease-in; }
+    /* Far past the edges, so that it stays a leaf until the screen is white. */
+    to { clip-path: inset(-50vmax round 75vmax 0); }
+  }
+  @keyframes ring {
+    from { inset: 50%; border-radius: 0; opacity: 0; }
+    25%, 35% { inset: calc(50% - var(--r)); border-radius: calc(var(--r) * 1.05) 0; opacity: 1; animation-timing-function: ease-in; }
+    to { inset: calc(-60vmax - var(--r)); border-radius: 85vmax 0; }
+  }
+
+  .relay { height: 340vh; view-timeline: --relay; }
+  .scene { position: sticky; top: 4rem; height: calc(100vh - 4rem); height: calc(100svh - 4rem); overflow: clip; }
+  .stop, .go { position: absolute; inset: 0; display: flex; align-items: center; padding-block: 1.5rem; }
+  .stop { border: 0; }
+  .relay .mock { min-height: min(22rem, 45vh); }
+  .ring { --r: 3.25rem; display: block; position: absolute; border: 3px solid #fff; }
+  .ring + .ring { --r: 4.5rem; }
+
+  .relay :where(.log li, .meter span, .stop .wrap, .ring, .go, .you, .calls li, .chat p:last-child, .logos svg) { animation: appear linear both; animation-timeline: --relay; }
+  .relay .meter span { animation-name: fill; animation-range: contain 0% contain 26%; }
+  .relay .log li { animation-range: contain 2% contain 6%; }
+  .relay .log li:nth-child(2) { animation-range: contain 9% contain 13%; }
+  .relay .log li:nth-child(3) { animation-range: contain 16% contain 20%; }
+  .relay .log .halt { animation-name: halt; animation-range: contain 26% contain 29%; }
+  .relay .stop .wrap { animation-name: leave; animation-range: contain 38% contain 44%; }
+  .relay .go { animation-name: eye; animation-range: contain 38% contain 68%; }
+  .relay .ring { animation-name: ring; animation-range: contain 38% contain 66%; }
+  .relay .logos svg { animation-range: contain 60% contain 68%; }
+  .relay .you { animation-range: contain 68% contain 73%; }
+  .relay .calls li { animation-name: type; animation-range: contain 74% contain 79%; }
+  .relay .calls li + li { animation-range: contain 80% contain 85%; }
+  .relay .chat p:last-child { animation-range: contain 86% contain 91%; }
+}
 }
