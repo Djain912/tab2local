@@ -5,7 +5,7 @@ import { approve, undo } from '../src/core/apply.ts';
 import { changeFiles, changeHash, closePending, type FileProposal, getChange, listHistory, listWaiting, propose } from '../src/core/changes.ts';
 import { diffFiles } from '../src/core/diff.ts';
 import { shareFolder, unshareFolder } from '../src/core/folders.ts';
-import { risksOf } from '../src/core/risks.ts';
+import { canRun, mustAsk } from '../src/core/risks.ts';
 import { openStore, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
 import { tempDir, write } from './helpers.ts';
@@ -273,9 +273,10 @@ test('diffs are complete and risks are named', () => {
   expect(lines(null, 'x\ny\n')).toEqual(['+x', '+y']);
   expect(lines(null, '')).toEqual([]);
 
-  const risks = (name: string, text: string) => risksOf(name, diffFiles(null, Buffer.from(text)));
+  const risks = (name: string, text: string) => mustAsk(name, diffFiles(null, Buffer.from(text)));
   expect(risks('notes/a.md', 'plain text, tabs\tand ⚠️\n')).toEqual([]);
-  expect(risks('notes/Run.PS1', 'x')).toHaveLength(1);
+  expect(risks('notes/Run.PS1', 'x')).toEqual([]);
+  expect(['notes/Run.PS1', 'notes/a.ts', 'notes/a.md', 'notes/ts'].map(canRun)).toEqual([true, true, false, false]);
   expect(risks('notes/.github/workflows/ci.yml', 'x')).toHaveLength(1);
   expect(risks('notes/a.md', '1\ufe0f\u20e3 \u2764\ufe0f\n'), 'emoji').toEqual([]);
   for (const c of ['\ufe0f', '\u180f', '\u202e', '\u200b', '\u2066', '\u00ad', '\u{e0041}', '\u3164', '\x1b']) expect(risks('notes/a.md', `a${c}b`), escape(c)).toHaveLength(1);

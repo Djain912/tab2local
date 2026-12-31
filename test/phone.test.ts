@@ -5,7 +5,8 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getChange, listWaiting, propose } from '../src/core/changes.ts';
-import { shareFolder } from '../src/core/folders.ts';
+import { setAuto } from '../src/core/auto.ts';
+import { listFolders, shareFolder } from '../src/core/folders.ts';
 import { createPin, forgetPhone, getPhone } from '../src/core/phone.ts';
 import { openStore, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
@@ -156,4 +157,15 @@ describe('the link in the chat', () => {
     forgetPhone(store);
     expect((await chat({ url: {} }, () => expect.fail('phone review is off'))).next).toContain('127.0.0.1');
   });
+});
+
+test('automatic approval can be turned off from the phone, but not on', async () => {
+  const cookie = cookieOf(await signIn());
+  const token = /name="token" value="([^"]+)"/.exec((await ask('/folder/notes', undefined, { cookie })).body)![1]!;
+  expect((await ask('/folder/notes', undefined, { cookie })).body).toMatch(/value="on" disabled/);
+  expect((await ask('/folder/notes/auto', { auto: 'on', token }, { cookie })).status).toBe(403);
+  expect(listFolders(store)[0]!.auto).toBe(0);
+  setAuto(store, 'notes', true);
+  expect((await ask('/folder/notes/auto', { auto: 'off', token }, { cookie })).status).toBe(303);
+  expect(listFolders(store)[0]!.auto).toBe(0);
 });

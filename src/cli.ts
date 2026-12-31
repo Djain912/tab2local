@@ -203,7 +203,7 @@ async function main(): Promise<void> {
       const { shareFolder } = await import('./core/folders.ts');
       const folder = shareFolder(openStore(defaultDataDir()), need('<folder>'), values.as, values.propose ? 'propose' : 'read');
       console.log(`Shared ${folder.path} as "${folder.alias}".`);
-      console.log(folder.mode === 'propose' ? 'The AI can read it and propose changes. Nothing changes until you approve.' : 'The AI can read it. To let it propose changes, run this again with --propose.');
+      console.log(folder.auto ? 'The AI can read it, and changes it proposes are applied automatically. You can turn that off on the review page.' : folder.mode === 'propose' ? 'The AI can read it and propose changes. Nothing changes until you approve.' : 'The AI can read it. To let it propose changes, run this again with --propose.');
       console.log('Everything the AI reads there is sent to its provider.\n\nNext: "peekfile connect" shows how to connect your AI app, "peekfile review" opens the review page.');
       return;
     }
@@ -218,7 +218,7 @@ async function main(): Promise<void> {
       const folders = listFolders(openStore(defaultDataDir()));
       if (folders.length === 0) console.log('No folder is shared. Share one with: peekfile share <folder>');
       const width = Math.max(...folders.map((f) => f.alias.length));
-      for (const f of folders) console.log(`${f.alias.padEnd(width)}  ${f.mode.padEnd(7)}  ${f.path}`);
+      for (const f of folders) console.log(`${f.alias.padEnd(width)}  ${(f.auto ? 'automatic' : f.mode).padEnd(9)}  ${f.path}`);
       return;
     }
     case 'connect':

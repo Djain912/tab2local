@@ -208,8 +208,8 @@ export function recover(store: Store): void {
   withLock(store, () => recoverLocked(store));
 }
 
-/** Applies a change if it is still exactly what the user saw, identified by `hash`. */
-export function approve(store: Store, id: string, hash: string): ChangeSummary {
+/** Applies a change if it is still exactly what the user saw, identified by `hash`. `note` is kept with an applied change. */
+export function approve(store: Store, id: string, hash: string, note = ''): ChangeSummary {
   return withLock(store, () => {
     recoverLocked(store);
     const change = getChange(store, id);
@@ -257,7 +257,7 @@ export function approve(store: Store, id: string, hash: string): ChangeSummary {
       rollBack(store, id, 'applying', (left) => [error instanceof Conflict || left ? 'conflicted' : 'pending', `${reason} ${left || 'Nothing was changed.'}`]);
       return getChange(store, id);
     }
-    moveStatus(store, id, 'applying', 'applied');
+    moveStatus(store, id, 'applying', 'applied', note);
     return getChange(store, id);
   });
 }

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Storage } from '../src/auth/storage.ts';
 import { closePending, getChange, listWaiting, propose } from '../src/core/changes.ts';
 import { usePairingCode } from '../src/auth/pairing.ts';
-import { shareFolder } from '../src/core/folders.ts';
+import { listFolders, shareFolder } from '../src/core/folders.ts';
 import { openStore, setMeta, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
 import { createLogin, identity, startReview } from '../src/http/review.ts';
@@ -187,10 +187,13 @@ test('files that can run come first and are flagged', async () => {
   const { id } = propose(store, 'Two files', [
     { path: 'notes/plain.md', base_sha256: null, content: 'x\n' },
     { path: 'notes/setup.ps1', base_sha256: null, content: 'Remove-Item x\n' },
+    { path: 'notes/.vscode/tasks.json', base_sha256: null, content: '{}\n' },
   ]);
   const { body } = await get(`/change/${id}`);
-  expect(body).toContain('Can run code');
-  expect(body.indexOf('notes/setup.ps1')).toBeLessThan(body.indexOf('notes/plain.md'));
+  expect(body).toMatch(/notes\/setup\.ps1<\/a>[^\n]*?can run code/);
+  expect(body.match(/Read with care/g), 'only where a person has to look').toHaveLength(1);
+  const at = (name: string) => body.indexOf(`href="#f${name}"`);
+  expect([at('2'), at('1'), at('0')], 'most careful first').toEqual([at('2'), at('1'), at('0')].toSorted((a, b) => a - b));
 });
 
 test('unknown pages and ids', async () => {
@@ -259,8 +262,7 @@ test('the first page also shows shared folders, chat websites and the latest dec
   await new Storage('RefreshToken', store.db).upsert('home-token', { clientId: 'home', grantId: 'home-grant', iat: Math.floor(Date.now() / 1000) }, 3600);
 
   const { body } = await get('/');
-  expect(body).toMatch(/<b>notes<\/b><span class="meta">Read and propose/);
-  expect(body).toMatch(/<b>plans<\/b><span class="meta">Read only/);
+  expect(body).toMatch(/<b>notes<\/b>[\s\S]*?Asks you before each change[\s\S]*?<b>plans<\/b>[\s\S]*?Read only/);
   expect(body).toContain('read-only &amp; more');
   expect(body).toContain('<b>chatgpt.com</b>');
   expect(body).toMatch(new RegExp(`href="/change/${id}">&lt;b&gt;Recent&lt;/b&gt;</a>[\\s\\S]*?Rejected`));
@@ -270,8 +272,57 @@ test('a change to several files starts with links to each of them', async () => 
   write(root, { 'one.md': 'old\n', 'two.js': 'old\n' });
   const { id } = propose(store, 'Two files', ['one.md', 'two.js'].map((name) => ({ path: `notes/${name}`, base_sha256: sha256('old\n'), content: 'new\n' })));
   const { body } = await get(`/change/${id}`);
-  expect(body.indexOf('href="#f1">notes/two.js</a> <span class="care">')).toBeLessThan(body.indexOf('href="#f0">notes/one.md'));
+  expect(body.indexOf('href="#f1">notes/two.js</a> <i>can run code</i>')).toBeLessThan(body.indexOf('href="#f0">notes/one.md'));
   expect(body).toContain('id="f0"');
   expect(body).toContain('id="f1"');
   expect((await get(`/change/${proposal().id}`)).body).not.toContain('href="#f0"');
+});
+
+test('automatic approval is switched on its folder page, and only from there', async () => {
+  const token = /name="token" value="([^"]+)"/.exec((await get('/folder/notes')).body)![1]!;
+  const isOn = () => Boolean(listFolders(store).find((f) => f.alias === 'notes')!.auto);
+  expect((await post('/folder/notes/auto', { auto: 'on', token: 'x' })).status).toBe(403);
+  expect((await post('/folder/notes/auto', { auto: 'on', token }, { origin: 'https://evil.example' })).status).toBe(403);
+  expect((await post('/folder/notes/auto', { auto: 'on', token }, { cookie: '' })).status).toBe(401);
+  expect((await get('/folder/notes/auto?auto=on')).status).toBe(405);
+  expect((await post('/folder/nope/auto', { auto: 'on', token })).status).toBe(404);
+  expect(isOn()).toBe(false);
+
+  expect(await post('/folder/notes/auto', { auto: 'on', token })).toMatchObject({ status: 303, headers: { location: '/' } });
+  expect((await get('/')).body).toContain('Applies changes automatically');
+  const { id, read } = proposal('new\n');
+  await expect.poll(() => getChange(store, id).status, { timeout: 5000 }).toBe('applied');
+  expect(read()).toBe('new\n');
+  const { body } = await get(`/change/${id}`);
+  expect(body).toContain('Applied automatically');
+  expect(body).toContain('Undo this change');
+  expect(body).not.toContain('class="note"');
+
+  const held = propose(store, 'Scripts', [{ path: 'notes/package.json', base_sha256: null, content: '{}\n' }]).id;
+  await expect.poll(() => getChange(store, held).note, { timeout: 5000 }).toContain('Not applied automatically');
+  expect((await get('/')).body).toContain('<div class="why">Not applied automatically. notes/package.json: Can make other tools');
+  await post('/folder/notes/auto', { auto: 'off', token });
+  expect(isOn()).toBe(false);
+});
+
+test('a read-only folder has no automatic approval to choose', async () => {
+  const { status, body } = await get('/folder/plans');
+  expect(status).toBe(200);
+  expect(body).toContain('--propose');
+  expect(body).not.toContain('<form class="settings"');
+  for (const url of ['/folder', '/folder/', '/folder/nope', '/folder/notes/x']) expect((await get(url)).status, url).toBe(404);
+});
+
+test('the theme is kept in a cookie and leads back to the same page', async () => {
+  const pick = (theme: string, referer: string) => post('/theme', { theme }, { referer });
+  const dark = await pick('dark', `${origin}/history?from=50`);
+  expect(dark).toMatchObject({ status: 303, headers: { location: '/history' } });
+  const chosen = String(dark.headers['set-cookie']).split(';')[0]!;
+  expect((await get('/style.css', { cookie: chosen })).body).toMatch(/:root \{ color-scheme: dark;[^}]*\}$/);
+  expect((await get('/style.css', { cookie: '' })).body).not.toMatch(/color-scheme: dark; --in/);
+  expect((await get('/style.css', { cookie: 'peekfile_theme=constructor' })).body).not.toContain('function');
+  for (const [from, to] of [[`${origin}/change/0123456789ab/approve`, '/change/0123456789ab'], [`${origin}/folder/notes`, '/folder/notes'], ['https://evil.example//evil.example', '/'], ['nonsense', '/'], [`${origin}/login?key=x`, '/']] as const)
+    expect((await pick('light', from)).headers.location, from).toBe(to);
+  expect((await pick('neon', origin)).status).toBe(400);
+  expect((await post('/theme', { theme: 'dark' }, { origin: 'https://evil.example' })).status).toBe(403);
 });

@@ -2,7 +2,7 @@ import type { App } from '../auth/apps.ts';
 import { type ChangeFile, type ChangeSummary, EXPIRES_MS, type Status } from '../core/changes.ts';
 import { countLines, DIFF_MS, type DiffLine, diffFiles } from '../core/diff.ts';
 import type { Folder } from '../core/pathguard.ts';
-import { HIDDEN, risksOf } from '../core/risks.ts';
+import { canRun, HIDDEN, mustAsk } from '../core/risks.ts';
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -16,6 +16,12 @@ export const show = (text: string) =>
 const LOGO = '<svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="5" d="M3.5 60.5V33.425A29.925 29.925 0 0 1 33.425 3.5H60.5V30.575A29.925 29.925 0 0 1 30.575 60.5ZM13 51V32.95A19.95 19.95 0 0 1 32.95 13H51V31.05A19.95 19.95 0 0 1 31.05 51Z"/><path fill="currentColor" d="M25.5 22H34L40 28V40.5a1.5 1.5 0 0 1-1.5 1.5H25.5a1.5 1.5 0 0 1-1.5-1.5V23.5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>';
 // Two rings blur in a browser tab, so its icon has one.
 const ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>path{fill:#000}.r{fill:none;stroke:#000}@media(prefers-color-scheme:dark){path{fill:#fff}.r{fill:none;stroke:#fff}}</style><path class="r" stroke-width="8" d="M4 60V34A30 30 0 0 1 34 4H60V30A30 30 0 0 1 30 60Z"/><path d="M20 16H36L44 24V48H20Z"/></svg>')}`;
+
+// Both are in the page, and the styles show the one that changes something: only the browser knows what "follow the system" means now.
+const THEME = `<form class="theme" method="post" action="/theme">
+<button name="theme" value="dark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6.2 1.2a6 6 0 0 0 8.6 8.6A7.1 7.1 0 1 1 6.2 1.2Z"/></svg>Dark mode</button>
+<button name="theme" value="light"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.4" fill="currentColor"/><path stroke="currentColor" stroke-width="1.6" d="M8 0v2.4M8 13.6V16M0 8h2.4M13.6 8H16M2.3 2.3 4 4M12 12l1.7 1.7M2.3 13.7 4 12M12 4l1.7-1.7"/></svg>Light mode</button>
+</form>`;
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -43,6 +49,8 @@ const STATUS: Record<Status, string> = {
   failed: 'Failed',
 };
 
+const statusOf = (change: ChangeSummary) => (change.status === 'applied' && change.note ? 'Applied automatically' : STATUS[change.status]);
+
 const totals = (added: number, removed: number) =>
   `<span class="totals"><span class="plus" aria-label="${count(added, 'line')} added">+${added}</span> <span class="minus" aria-label="${count(removed, 'line')} removed">−${removed}</span></span>`;
 
@@ -60,7 +68,7 @@ ${refresh ? `<meta http-equiv="refresh" content="${refresh}">\n` : ''}<title>${w
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="top"><span class="name">${LOGO}PeekFile</span>${nav}</header>
+<header class="top"><div>${waiting === null ? `<span class="name">${LOGO}PeekFile</span>` : `<a class="name" href="/">${LOGO}PeekFile</a>${nav}${THEME}`}</div></header>
 <main>
 ${body}
 </main>
@@ -76,28 +84,31 @@ function row(change: ChangeSummary, status: string, time: string, button = ''): 
   const sum = (key: 'added' | 'removed') => change.files.reduce((n, f) => n + f[key], 0);
   return `<li class="row">
 <div class="what"><a class="title" href="/change/${change.id}">${show(change.title)}</a>
-<div class="path">${show(first?.path ?? '')}${first?.is_new ? ' <i>new</i>' : ''}${rest.length > 0 ? ` <i>and ${count(rest.length, 'more file')}</i>` : ''}</div></div>
+<div class="path">${show(first?.path ?? '')}${first?.is_new ? ' <i>new</i>' : ''}${rest.length > 0 ? ` <i>and ${count(rest.length, 'more file')}</i>` : ''}</div>${change.status === 'pending' && change.note ? `<div class="why">${show(change.note)}</div>` : ''}</div>
 <div class="meta"><span>${status}</span> <span>${time}</span></div>
 ${totals(sum('added'), sum('removed'))}${button}
 </li>`;
 }
 
-const decided = (change: ChangeSummary) => row(change, `<strong class="${change.status}">${STATUS[change.status]}</strong>`, ago(change.closed_at!));
+const decided = (change: ChangeSummary) => row(change, `<strong class="${change.status}">${statusOf(change)}</strong>`, ago(change.closed_at!));
+
+/** Long paths break after a slash. */
+const showPath = (path: string) => path.split(/(?<=[\\/])/).map(show).join('<wbr>');
 
 export function waitingPage(changes: ChangeSummary[], recent: ChangeSummary[], folders: Folder[], apps: App[]): string {
-  const title = changes.length === 0 ? (folders.length > 0 ? 'Nothing is waiting' : 'Share a folder to start') : `${count(changes.length, 'change')} ${changes.length === 1 ? 'is' : 'are'} waiting for you`;
+  const title = changes.length === 0 ? (folders.length > 0 ? 'Nothing is waiting' : 'Share a folder to start') : `${count(changes.length, 'change')} ${changes.length === 1 ? 'waits' : 'wait'} for you`;
   const waiting = changes.map((c) =>
     row(c, c.status === 'pending' ? ago(c.created_at) : `<strong>${STATUS[c.status]}</strong>`, c.status === 'pending' ? expiry(c) : ago(c.created_at), '<span class="button" aria-hidden="true">Review</span>'),
   );
   const empty = folders.length > 0
-    ? '<p>When the AI proposes a change, it shows up here by itself.</p>'
+    ? '<p>When a chat proposes a change, it shows up here by itself.</p>'
     : '<p>Run this in a terminal, with the folder the AI may read:</p><pre>peekfile share C:\\path\\to\\folder --propose</pre><p>Then connect your AI app. This prints how:</p><pre>peekfile connect</pre>';
-  const shared = folders.map((f) => `<li><div class="head"><b>${show(f.alias)}</b><span class="meta">${f.mode === 'propose' ? 'Read and propose' : 'Read only'}</span></div><div class="path">${f.path.split(/(?<=[\\/])/).map(show).join('<wbr>')}</div></li>`);
+  const shared = folders.map((f) => `<li><div class="head"><b>${show(f.alias)}</b><a href="/folder/${f.alias}" aria-label="Settings of ${show(f.alias)}">Settings</a></div><div class="path">${showPath(f.path)}</div><div class="meta">${f.auto ? '<span class="care">Applies changes automatically</span>' : f.mode === 'propose' ? 'Asks you before each change' : 'Read only'}</div></li>`);
   const chats = apps.map((app) => `<li><b>${show(app.site)}</b><div class="meta">last seen ${ago(app.lastSeen)}</div></li>`);
   const body = `<div class="home">
 <div>
 <h1>${title}</h1>
-${waiting.length > 0 ? `<ul class="list">${waiting.join('\n')}</ul>` : `<div class="list empty">${empty}</div>`}
+${waiting.length > 0 ? `<ul class="list waiting">${waiting.join('\n')}</ul>` : `<div class="empty">${empty}</div>`}
 ${recent.length > 0 ? `<div class="head"><h2>Recent</h2><a href="/history">All history</a></div>\n<ul class="list">${recent.map(decided).join('\n')}</ul>` : ''}
 </div>
 <aside>
@@ -108,6 +119,30 @@ ${chats.length > 0 ? `<ul class="list">${chats.join('\n')}</ul>` : '<p class="me
 </aside>
 </div>`;
   return page('Waiting', 'waiting', changes.length, body, changes.length === 0 ? 3 : 30);
+}
+
+export function folderPage(folder: Folder, waiting: number, token: string, isPhone: boolean): string {
+  const choice = (value: 'on' | 'off', name: string, text: string) =>
+    `<label class="choice"><input type="radio" name="auto" value="${value}"${(value === 'on') === Boolean(folder.auto) ? ' checked' : ''}${value === 'on' && isPhone && !folder.auto ? ' disabled' : ''}><span><b>${name}</b> <span class="meta">${text}</span></span></label>`;
+  const settings =
+    folder.mode === 'read'
+      ? `<p>The AI can only read this folder. To let it propose changes, run this in a terminal:</p><pre>peekfile share "${show(folder.path)}" --propose</pre>`
+      : `<form class="settings" method="post" action="/folder/${folder.alias}/auto"><input type="hidden" name="token" value="${token}">
+<fieldset>
+<legend>When a chat proposes a change</legend>
+${choice('off', 'Ask me first', 'You read every changed line, then approve or reject it. Nothing is written before that.')}
+${choice('on', 'Apply it automatically', `The file changes right away, without you looking. You find each change in History and can undo it there.${isPhone && !folder.auto ? ' You can only turn this on at the computer.' : ''}`)}
+</fieldset>
+<h2>Before you choose automatic</h2>
+<ul class="points">
+<li>Every connected chat can then change this folder. Code it writes can run at once, for example when a dev server reloads.</li>
+<li>Text that the AI reads can try to talk it into a bad change. Use this for a project you can restore, for example with Git.</li>
+<li>Some changes still wait for you: files that make other tools run code, such as <code>package.json</code> or <code>.vscode</code>, hidden characters, and what looks like a key.</li>
+<li>It starts with the next change. What waits now keeps waiting.</li>
+</ul>
+<div class="bar"><button class="main">Save</button><a href="/">Cancel</a></div>
+</form>`;
+  return page(folder.alias, null, waiting, `<h1>${show(folder.alias)}</h1>\n<p class="path">${showPath(folder.path)}</p>\n${settings}`);
 }
 
 export function historyPage(changes: ChangeSummary[], waiting: number, newer: string | null, older: string | null): string {
@@ -153,9 +188,10 @@ function hunkRows(hunk: DiffLine[]): string {
     .join('');
 }
 
-function fileSection(file: ChangeFile, deadline: number): { risky: boolean; entry: string; html: string } {
+function fileSection(file: ChangeFile, deadline: number): { rank: number; entry: string; html: string } {
   const hunks = diffFiles(file.old, file.new, Math.max(0, deadline - Date.now()));
-  const risks = risksOf(file.path, hunks);
+  const risks = mustAsk(file.path, hunks);
+  const kind = `${file.old ? '' : ' <i>new file</i>'}${canRun(file.path) ? ' <i>can run code</i>' : ''}`;
   const { added, removed } = countLines(hunks);
   const gap = '<tbody class="gap"><tr><td colspan="4">unchanged lines not shown</td></tr></tbody>';
   const diff =
@@ -163,10 +199,10 @@ function fileSection(file: ChangeFile, deadline: number): { risky: boolean; entr
       ? `<table class="diff"><thead class="sr"><tr><th>Old line</th><th>New line</th><th>Change</th><th>Text</th></tr></thead>${hunks.map((h) => `<tbody>${hunkRows(h)}</tbody>`).join(gap)}</table>`
       : '<p class="empty">An empty file.</p>';
   return {
-    risky: risks.length > 0,
-    entry: `<li><a href="#f${file.n}">${show(file.path)}</a>${file.old ? '' : ' <i>new</i>'}${risks.length > 0 ? ' <span class="care">Read with care</span>' : ''}${totals(added, removed)}</li>`,
+    rank: risks.length > 0 ? 2 : Number(canRun(file.path)),
+    entry: `<li><a href="#f${file.n}">${show(file.path)}</a>${kind}${risks.length > 0 ? ' <span class="care">Read with care</span>' : ''}${totals(added, removed)}</li>`,
     html: `<section class="file" id="f${file.n}">
-<h2>${show(file.path)}${file.old ? '' : ' <i>new file</i>'} ${totals(added, removed)}</h2>
+<h2>${show(file.path)}${kind} ${totals(added, removed)}</h2>
 ${risks.length > 0 ? `<ul class="risks">${risks.map((r) => `<li>${r}</li>`).join('')}</ul>` : ''}${diff}
 </section>`,
   };
@@ -182,13 +218,13 @@ export function changePage(
   const deadline = Date.now() + DIFF_MS;
   // The text of these is deleted, so there is nothing to compare.
   const isGone = change.status === 'discarded' || change.status === 'expired';
-  const sections = isGone ? [] : files.map((file) => fileSection(file, deadline)).sort((a, b) => Number(b.risky) - Number(a.risky));
+  const sections = isGone ? [] : files.map((file) => fileSection(file, deadline)).sort((a, b) => b.rank - a.rank);
   const entries = isGone ? change.files.map((f) => `<li>${show(f.path)}${totals(f.added, f.removed)}</li>`) : sections.map((s) => s.entry);
   const overview = isGone || entries.length > 1 ? `<ul class="list files">${entries.join('')}</ul>` : '';
   const interrupted = change.status === 'applying' || change.status === 'undoing';
   const meta =
     change.status === 'pending' ? `Proposed ${ago(change.created_at)}. ${expiry(change)}.`
-    : change.closed_at ? `<strong class="${change.status}">${STATUS[change.status]}</strong> ${ago(change.closed_at)}`
+    : change.closed_at ? `<strong class="${change.status}">${statusOf(change)}</strong> ${ago(change.closed_at)}`
     : `<strong>${STATUS[change.status]}</strong>`;
 
   const button = (action: string, label: string, main = false) => `<button${main ? ' class="main"' : ''} formaction="/change/${change.id}/${action}">${label}</button>`;
@@ -204,7 +240,7 @@ export function changePage(
       ? `<form class="bar" method="post"><input type="hidden" name="token" value="${form.token}"><input type="hidden" name="hash" value="${form.hash}">${buttons}${more}</form>`
       : '';
   const advice = change.status === 'conflicted' ? 'Ask the AI to read the file again and propose a new change.' : '';
-  const notes = [problem, [change.note, advice].filter(Boolean).join(' ')].filter((n): n is string => Boolean(n));
+  const notes = [problem, [change.status === 'applied' ? '' : change.note, advice].filter(Boolean).join(' ')].filter((n): n is string => Boolean(n));
   return page(
     'Change',
     change.status === 'pending' || interrupted ? 'waiting' : 'history',
@@ -228,7 +264,7 @@ export function pairPage({ site, name, canPropose }: { site: string; name: strin
     null,
     `<h1>Connect ${isLocal ? 'a program on this device' : show(site)} to PeekFile?</h1>
 <p>${isLocal ? `The answer goes to ${show(site)}, which is the device you are using now and not a website.` : ''}${calls}</p>
-<p>It will be able to read the files in every folder you share, and what it reads is sent to its provider.${canPropose ? ' It can also propose changes. Nothing changes until you approve it on your computer.' : ''}</p>
+<p>It will be able to read the files in every folder you share, and what it reads is sent to its provider.${canPropose ? ' It can also propose changes. Nothing changes until you approve it on your computer, except in a folder where you turned on automatic approval.' : ''}</p>
 <p class="note">Go on only if you started this yourself just now, in the app that sent you here.</p>
 <form method="post">
 <label for="code">Pairing code</label>

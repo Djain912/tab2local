@@ -26,7 +26,8 @@ export function openStore(dir: string): Store {
     CREATE TABLE IF NOT EXISTS folders (
       alias TEXT PRIMARY KEY,
       path  TEXT NOT NULL,
-      mode  TEXT NOT NULL CHECK (mode IN ('read', 'propose'))
+      mode  TEXT NOT NULL CHECK (mode IN ('read', 'propose')),
+      auto  INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     CREATE TABLE IF NOT EXISTS changes (
       id         TEXT PRIMARY KEY,
@@ -59,8 +60,10 @@ export function openStore(dir: string): Store {
     ) STRICT;
     CREATE INDEX IF NOT EXISTS auth_by_age ON auth (model, expires_at, key);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-    COMMIT;
   `);
+  // Data folders of 0.2 lack it, and SQLite has no "add column if it is missing".
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('folders') WHERE name = 'auto'").get()) db.exec('ALTER TABLE folders ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
+  db.exec('COMMIT');
   return { dir, db };
 }
 

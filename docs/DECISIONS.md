@@ -99,7 +99,15 @@ An independent review of the sign-in found 7 defects, none of which gave a stran
 - **`doctor` asks a public DNS server for the address**, because on a Tailscale device the name leads to the private one. It also warns if the review page answers on the internet.
 - **Releases use npm's trusted publishing**, so there is no npm token that could be stolen.
 - **The logo is "Nested eye"**: an eye with a file at its centre, in black and white (`docs/logo/`). Pages draw it inline. The browser tab has a version with one ring, because two blur at 16 pixels. For that icon the pages now allow `img-src data:`, which covers only images inside the page itself. Not checked against other companies' logos.
-- **The first review page is an overview**: what waits, the last five decisions, the shared folders and the connected chat websites. It only shows folders; sharing stays in the terminal, so a page in a browser can never widen what the AI reads. The page reloads every 3 seconds while nothing waits, and every 30 seconds otherwise, because a reload moves the keyboard focus back to the top.
+- **Automatic approval is a setting of one folder** (1 January 2027, asked for by the user). The plan had no way around the user. It is off by default, and only the review page can turn it on, not the AI, the terminal or the phone. The review process applies such changes itself (`src/core/auto.ts`), so the process that talks to the AI still has no code that writes. `propose_changes` waits up to 3 seconds for it, so the chat can say at once what happened.
+  - It covers changes proposed after it was turned on. What waited before was meant to be read.
+  - Source files such as `.ts` pass, or it would be useless for a code project. Files that other tools act on by themselves do not pass, and neither do hidden characters or keys.
+  - Each change is tried once. If that fails, it waits for the user with the reason.
+  - There is no limit on how many changes a chat may make this way. Add one if a chat ever runs wild.
+- **Amber marks only what a person has to read**, which is the same list. Before, it marked every source file, so in a code project it was on everything. Source files still say "can run code" and come before other files.
+- **The look of the review pages follows the website**: black and white, rows between lines instead of boxes, one heavier list for what waits. Colour always means something: green and red are lines of a change, amber asks for care. The header is black in both themes. Checked against the rules of [Antislop](https://github.com/miqdadbadjuber/anti-slop) (MIT), which was read, not installed.
+- **The theme follows the system until the user picks one.** The choice is a cookie, one for each browser, and the server adds it to the styles. The pages still have no JavaScript.
+- **The first review page is an overview**: what waits, the last five decisions, the shared folders and the connected chat websites. It only shows folders; sharing stays in the terminal, so a page in a browser can never widen what the AI reads. The settings of a folder have a page of their own, because the first page reloads every 3 seconds while nothing waits, and every 30 seconds otherwise, because a reload moves the keyboard focus back to the top.
 
 ## Fixed defects of 0.1
 

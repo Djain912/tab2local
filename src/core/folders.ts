@@ -5,7 +5,7 @@ import { badName, type Folder, isInside, PeekError } from './pathguard.ts';
 import type { Store } from './store.ts';
 
 export function listFolders({ db }: Store): Folder[] {
-  return db.prepare('SELECT alias, path, mode FROM folders ORDER BY alias').all() as unknown as Folder[];
+  return db.prepare('SELECT alias, path, mode, auto FROM folders ORDER BY alias').all() as unknown as Folder[];
 }
 
 function realOrNull(dir: string | undefined): string | null {
@@ -50,8 +50,8 @@ export function shareFolder(store: Store, input: string, alias: string | undefin
     const overlap = folders.find((f) => isInside(f.path, real) || isInside(real, f.path));
     if (overlap) throw new PeekError(`That folder overlaps with "${overlap.alias}" (${overlap.path}), which is already shared. Unshare one of them first.`);
   }
-  store.db.prepare('INSERT INTO folders VALUES (?, ?, ?) ON CONFLICT (alias) DO UPDATE SET mode = excluded.mode').run(name, real, mode);
-  return { alias: name, path: real, mode };
+  store.db.prepare("INSERT INTO folders (alias, path, mode) VALUES (?, ?, ?) ON CONFLICT (alias) DO UPDATE SET mode = excluded.mode, auto = iif(excluded.mode = 'read', 0, auto)").run(name, real, mode);
+  return listFolders(store).find((f) => f.alias === name)!;
 }
 
 export function unshareFolder({ db }: Store, alias: string): void {

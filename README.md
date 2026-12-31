@@ -7,7 +7,7 @@
 
 **Your local project, inside your web AI chat.**
 
-PeekFile is an MCP server that runs on your computer. It lets a web chat such as claude.ai search your project, read the code and propose changes. You don't copy code back and forth. You see each change as a diff, nothing on disk changes until you approve it, and you can undo it afterwards.
+PeekFile is an MCP server that runs on your computer. It lets a web chat such as claude.ai search your project, read the code and propose changes. You don't copy code back and forth. You see each change as a diff, and you can undo it afterwards. By default, nothing on disk changes until you approve it.
 
 It also helps when your coding agent reaches its usage limit: a web chat can carry on in the same project, with the same models if your plan there still has room. Some companies count agent and chat use together, so check yours.
 
@@ -80,6 +80,17 @@ Open the review page and leave it running:
 peekfile review
 ```
 
+## Apply changes automatically
+
+You can let PeekFile apply changes in a folder without asking you. It is off until you turn it on: on the review page, open Settings next to the folder and choose "Apply it automatically". The AI cannot do this, and neither can your phone.
+
+- It starts with the next change. What waits already keeps waiting.
+- Each change is in History as "Applied automatically", and you can undo it there.
+- Some changes still wait for you: files that make other tools run code (such as `package.json`, `.vscode`, `CLAUDE.md` and CI workflows), hidden characters, and what looks like a key or token.
+- It works while the review page runs, which is always the case with `peekfile start`. Otherwise changes wait.
+
+Every connected chat can then change that folder without you looking, and code it writes can run at once, for example when a dev server reloads. Use it for a project you can restore, for example with Git.
+
 ## Approve from your phone
 
 Your phone reaches the review page through Tailscale, which only lets in your own devices. The page also asks for a PIN. This was tested on a computer, not yet on a real phone.
@@ -121,14 +132,14 @@ From then on, the AI gives you a link in the chat for each change it proposes. `
 
 ## What the AI cannot do
 
-It cannot write, delete, run commands or use the network through PeekFile. It cannot open files whose names suggest secrets (`.env`, `*.pem`, `id_rsa`, `.git`, `credentials*` and similar) or whose content looks like a private key or a known access token. It cannot follow a link out of a shared folder.
+It cannot delete files, run commands or use the network through PeekFile. It cannot approve a change or turn on automatic approval. It cannot open files whose names suggest secrets (`.env`, `*.pem`, `id_rsa`, `.git`, `credentials*` and similar) or whose content looks like a private key or a known access token. It cannot follow a link out of a shared folder.
 
 ## What PeekFile does not protect you from
 
 - Everything the AI reads is sent to its provider.
 - Another tool in the same chat could pass that content on. Share narrow folders.
 - If your AI app has its own file or shell tools, those do not go through PeekFile.
-- An approval you did not read applies the change. Files that can run code are marked and shown first.
+- An approval you did not read applies the change, and with automatic approval nobody reads it first. Files that make other tools run code are marked and shown first.
 - While the tunnel is on, anyone can reach the sign-in page. A stranger needs a pairing code to get further. Never type one unless you started the connection yourself.
 - Secret detection works from names and known patterns. It will miss a password in an ordinary text file.
 - Programs already running under your account can do anything you can. Do not share folders that untrusted programs write to.

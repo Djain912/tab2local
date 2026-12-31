@@ -5,13 +5,14 @@ import { listApps, revokeApps } from '../auth/apps.ts';
 import { createPairingCode } from '../auth/pairing.ts';
 import { approve, giveUp, recover, undo } from '../core/apply.ts';
 import { audit } from '../core/audit.ts';
+import { applyAutomatic, setAuto } from '../core/auto.ts';
 import { changeFiles, changeHash, closePending, getChange, listHistory, listWaiting } from '../core/changes.ts';
 import { listFolders } from '../core/folders.ts';
 import { PeekError } from '../core/pathguard.ts';
 import { getPhone, type Phone, usePin } from '../core/phone.ts';
 import { getMeta, setMeta, sign, type Store } from '../core/store.ts';
 import { sha256 } from '../core/text.ts';
-import { appsPage, changePage, historyPage, messagePage, pinPage, show, waitingPage } from './views.ts';
+import { appsPage, changePage, folderPage, historyPage, messagePage, pinPage, show, waitingPage } from './views.ts';
 import { HttpError, readForm, STYLE } from './web.ts';
 
 export const HOST = '127.0.0.1';
@@ -19,6 +20,13 @@ const LOGIN_MS = 2 * 60 * 1000;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const PAGE = 50;
 const RECENT = 5;
+const AUTO_MS = 500;
+
+/** Added to the styles when the user chose one. Without it, the pages follow the system. */
+const THEMES: Record<string, string> = {
+  light: ':root { color-scheme: light; --in-light: inline-flex; --in-dark: none; }',
+  dark: ':root { color-scheme: dark; --in-light: none; --in-dark: inline-flex; }',
+};
 
 const HEADERS = {
   'Content-Security-Policy': "default-src 'none'; style-src 'self'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -46,6 +54,9 @@ function useLogin({ db }: Store, key: string): boolean {
   const used = db.prepare('DELETE FROM meta WHERE key = ? RETURNING value').get(`login:${sha256(key)}`);
   return used !== undefined && Number(used.value) > Date.now();
 }
+
+/** The page to go back to. It comes from the browser, so anything unknown leads to the first page. */
+const pageOf = (path = '') => /^\/(change\/[0-9a-f]{12}|folder\/[a-z0-9_-]{1,32}|history|apps)?(?=\/|$)/.exec(path)?.[0] ?? '/';
 
 /** What a session is signed for. A device that used the PIN is signed out by the next PIN. */
 const purpose = (phone: Phone | null) => (phone ? `phone:${phone.made}` : 'session');
@@ -92,14 +103,17 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
 
   const [, section = '', id = '', action, extra] = url.pathname.split('/');
   const isAction = section === 'change' && ['approve', 'reject', 'undo', 'giveup'].includes(action ?? '') && extra === undefined;
-  const isAppAction = url.pathname === '/apps/pair' || url.pathname === '/apps/disconnect';
+  const isOther = ['/apps/pair', '/apps/disconnect', '/theme'].includes(url.pathname) || (section === 'folder' && action === 'auto' && extra === undefined);
   const isPin = phone !== null && url.pathname === '/pin';
-  if (req.method !== (isAction || isAppAction || isPin ? 'POST' : 'GET')) throw new HttpError(405, 'That is not possible here.');
+  if (req.method !== (isAction || isOther || isPin ? 'POST' : 'GET')) throw new HttpError(405, 'That is not possible here.');
 
-  if (url.pathname === '/style.css') return send(200, STYLE, { 'Content-Type': 'text/css; charset=utf-8' });
+  if (url.pathname === '/style.css') {
+    const theme = /(?:^|;\s*)peekfile_theme=(\w+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
+    return send(200, `${STYLE}${Object.hasOwn(THEMES, theme) ? THEMES[theme] : ''}`, { 'Content-Type': 'text/css; charset=utf-8' });
+  }
   if (isPin) {
     const form = await readForm(req);
-    const to = /^\/(change\/[0-9a-f]{12}|history|apps)?$/.exec(form.get('to') ?? '')?.[0] ?? '/';
+    const to = pageOf(form.get('to') ?? '');
     const login = String(req.headers['tailscale-user-login']);
     const result = usePin(store, phone, login, form.get('pin') ?? '');
     audit(store.dir, { by: 'user', action: 'phone', on: [login], result });
@@ -121,6 +135,11 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
   }
 
   if (url.pathname === '/') return send(200, waitingPage(listWaiting(store), listHistory(store, 0, RECENT), listFolders(store), listApps(store)));
+  if (url.pathname === '/theme') {
+    const theme = (await readForm(req)).get('theme') ?? '';
+    if (!Object.hasOwn(THEMES, theme)) throw new HttpError(400, 'There is no such theme.');
+    return redirect(pageOf(URL.parse(req.headers.referer ?? '')?.pathname), { 'Set-Cookie': `peekfile_theme=${theme}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${phone ? '; Secure' : ''}` });
+  }
   if (url.pathname === '/history') {
     const from = Math.max(0, Math.trunc(Number(url.searchParams.get('from'))) || 0);
     const rows = listHistory(store, from, PAGE + 1);
@@ -146,6 +165,18 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
     revokeApps(store, app);
     audit(store.dir, { by: 'user', action: 'disconnect', on, result: 'ok' });
     return redirect('/apps');
+  }
+  if (section === 'folder' && (action === undefined || isOther)) {
+    const folder = listFolders(store).find((f) => f.alias === id);
+    if (!folder) throw new HttpError(404, 'No shared folder has this name.');
+    if (action === undefined) return send(200, folderPage(folder, listWaiting(store).length, token, phone !== null));
+    const on = (await readOwnForm()).get('auto') === 'on';
+    if (on && phone) throw new HttpError(403, 'Automatic approval is only turned on at the computer that runs PeekFile.');
+    if (on !== Boolean(folder.auto)) {
+      setAuto(store, id, on);
+      audit(store.dir, { by: 'user', action: on ? 'auto-on' : 'auto-off', on: [id], result: 'ok' });
+    }
+    return redirect('/');
   }
   if (section !== 'change' || !/^[0-9a-f]{12}$/.test(id) || (action !== undefined && !isAction)) throw new HttpError(404, 'There is no such page.');
 
@@ -199,5 +230,13 @@ export async function startReview(store: Store, port: number): Promise<{ server:
     // The page has to open all the same: it shows what is unfinished, and every approval tries again.
     console.error('Interrupted changes are not finished yet:', error instanceof PeekError ? error.message : error);
   }
+  const timer = setInterval(() => {
+    try {
+      applyAutomatic(store);
+    } catch (error) {
+      console.error('Applying automatically failed:', error);
+    }
+  }, AUTO_MS);
+  server.on('close', () => clearInterval(timer));
   return { server, origin };
 }

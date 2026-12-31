@@ -1,14 +1,14 @@
 # Threat model
 
-What PeekFile protects: the files in shared folders cannot change without your approval, and nothing outside those folders can be read.
+What PeekFile protects: the files in shared folders cannot change without your approval, unless you turned on automatic approval for a folder, and nothing outside those folders can be read.
 
 ## Who can do what
 
 | Who | Can | Cannot |
 |---|---|---|
-| An AI app you connected | List, search and read shared folders. Propose changes, if the folder allows it. Withdraw a waiting change | Write, delete or run anything. Approve. Open files that look like secrets. Leave a shared folder |
+| An AI app you connected | List, search and read shared folders. Propose changes, if the folder allows it. Withdraw a waiting change | Delete or run anything. Approve, or turn on automatic approval. Write, except through a proposal that you or your setting let pass. Open files that look like secrets. Leave a shared folder |
 | Someone on the internet | Open the sign-in page. Register one of the known chat websites | Read anything. Connect without a pairing code from your computer. Reach the review page |
-| Another device of your Tailscale account | Open the PIN page | See or approve a change without the PIN. Make pairing codes |
+| Another device of your Tailscale account | Open the PIN page | See or approve a change without the PIN. Make pairing codes. Turn on automatic approval |
 | Another account in your tailnet | See that the page exists. Try PINs until you have used yours | Anything after that |
 | Your own relay, if you use one | See when and from where someone connects. Slow down or stop the traffic | Read it, as long as the CAA record in docs/RELAY.md is in place |
 | You, on this computer | Everything | |
@@ -17,6 +17,7 @@ What PeekFile protects: the files in shared folders cannot change without your a
 
 - **Two processes.** The one that talks to AI apps and the internet does not contain the code that writes files. A test checks this on every change. The review page runs in the other one, on its own port, and refuses requests that came through a tunnel, except from Tailscale Serve once you turned phone review on.
 - **Approval covers exact content.** It is bound to a hash of the paths, the old text and the new text. If a file changed in the meantime, nothing is written.
+- **Automatic approval** is off until you turn it on for a folder, on the review page of this computer. The process that talks to the AI has no code for it. It covers changes proposed after that moment, uses the same checks as an approval by hand, and can be undone. Files that make other tools run code, hidden characters and what looks like a key still wait for you.
 - **One guard for every path.** It resolves links and short names first, and then checks the real path against the folder and the list of secret names.
 - **Pairing.** Only chat websites on a fixed list can register, so the result of a sign-in cannot go to a stranger. Every connection needs a new code, which works once and for two minutes.
 - **Tokens** are random, stored as hashes, last one hour, and are looked up on every request, so Disconnect works at once. A renewal token that is used again later ends the connection.
@@ -28,7 +29,8 @@ What PeekFile protects: the files in shared folders cannot change without your a
 
 - **The AI provider.** Everything the AI reads goes there.
 - **Other tools in the same chat.** They can pass on what the AI read. A text in a file can try to talk the AI into it. Share narrow folders.
-- **Approving without reading.** Files that can run code are marked and come first, but you decide.
+- **Approving without reading.** Files that make other tools run code are marked and come first, but you decide.
+- **A bad change in a folder with automatic approval.** Nobody reads it first. Source code is applied there, and a dev server or a test runner may run it at once, with all the rights of your account. A chat can also fill the disk that way. Undo brings the file back, but not what the code did.
 - **Programs under your own account.** They can change files, and PeekFile's data, without PeekFile.
 - **A program that swaps a folder for a link** in the moment between check and write. Node.js cannot fully rule this out on Windows. Do not share folders that untrusted programs write to.
 - **Secrets in ordinary files.** Names and known patterns are found, a password in `notes.txt` is not.
@@ -36,4 +38,4 @@ What PeekFile protects: the files in shared folders cannot change without your a
 
 ## Reviews
 
-Two independent reviews by separate AI agents, which attacked the running code and were not told what to expect, on 31 December 2026: the local parts of 0.1 (12 defects) and sign-in over the internet (7 defects, none of which gave a stranger access). All were fixed except one, which `docs/DECISIONS.md` lists as a known limit. **No person outside the project has reviewed PeekFile yet.**
+Two independent reviews by separate AI agents, which attacked the running code and were not told what to expect, on 31 December 2026: the local parts of 0.1 (12 defects) and sign-in over the internet (7 defects, none of which gave a stranger access). All were fixed except one, which `docs/DECISIONS.md` lists as a known limit. Automatic approval and the theme setting are newer than both reviews. **No person outside the project has reviewed PeekFile yet.**

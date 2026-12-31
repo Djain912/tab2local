@@ -70,8 +70,8 @@ async function checkPhone(url: string): Promise<Result> {
 
 /** Looks at everything that has to work together. `reviewUrl` is where the review page runs now, if it does. */
 export async function diagnose(store: Store, publicPort: number, reviewUrl: string | null): Promise<Result[]> {
-  const folders = listFolders(store).map(({ alias, path, mode }): Result =>
-    existsSync(path) ? ['ok', `Folder "${alias}" (${mode}): ${path}`] : ['problem', `Folder "${alias}" is not there: ${path}. If it is gone for good: peekfile unshare ${alias}`],
+  const folders = listFolders(store).map(({ alias, path, mode, auto }): Result =>
+    existsSync(path) ? ['ok', `Folder "${alias}" (${auto ? 'applies changes automatically' : mode}): ${path}`] : ['problem', `Folder "${alias}" is not there: ${path}. If it is gone for good: peekfile unshare ${alias}`],
   );
   const publicUrl = getMeta(store, 'public_url');
   const phone = getPhone(store);

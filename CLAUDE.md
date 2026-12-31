@@ -1,9 +1,9 @@
 # PeekFile
 
-Local MCP file bridge. The AI reads and proposes; only the user applies. See PLAN.md, and docs/DECISIONS.md for where the code differs from it.
+Local MCP file bridge. The AI reads and proposes; only the user applies, or the review process in a folder where the user turned on automatic approval. See PLAN.md, and docs/DECISIONS.md for where the code differs from it.
 
 ## Rules that never bend
-- src/mcp and src/http/public must not import src/core/apply. A test enforces this.
+- src/mcp and src/http/public must not import src/core/apply or src/core/auto. A test enforces this.
 - Every file access goes through core/pathguard.
 - No tool that runs commands, deletes files or makes network requests.
 - Review routes are never served by the public listener.

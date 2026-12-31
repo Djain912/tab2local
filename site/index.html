@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PeekFile: your local project, inside your web AI chat</title>
-<meta name="description" content="PeekFile is an MCP server that lets a web AI chat, such as claude.ai, search and read the project on your computer and propose changes. Nothing is written until you approve it.">
+<meta name="description" content="PeekFile is an MCP server that lets a web AI chat, such as claude.ai, search and read the project on your computer and propose changes. By default, nothing is written until you approve it.">
 <meta property="og:title" content="Your local project, inside your web AI chat">
-<meta property="og:description" content="An MCP server that opens the project on your computer to a web AI chat. Nothing is written until you approve it.">
+<meta property="og:description" content="An MCP server that opens the project on your computer to a web AI chat. By default, nothing is written until you approve it.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="icon.svg">
@@ -34,7 +34,7 @@
   <div class="wrap">
     <h1><span><span>Your local project, </span></span><span><span>inside your web AI chat.</span></span></h1>
     <div class="lead">
-      <p>PeekFile is an MCP server that runs on your computer. It lets a web chat such as claude.ai search your project, read the code and propose changes. You don’t copy code back and forth, and no file changes until you approve it.</p>
+      <p>PeekFile is an MCP server that runs on your computer. It lets a web chat such as claude.ai search your project, read the code and propose changes. You don’t copy code back and forth, and by default no file changes until you approve it.</p>
       <div class="actions"><a class="button" href="#setup">Set it up</a><a class="button ghost" href="#how">How it works</a></div>
     </div>
 
@@ -160,12 +160,12 @@
         <li><h3>Share your project</h3><p>Pick the folder on your computer. The chat can only read it, unless you also allow proposals.</p></li>
         <li><h3>Connect your web chat</h3><p>Add the address from PeekFile as a custom connector, then type the pairing code from your computer.</p></li>
         <li><h3>Ask in the chat</h3><p>The AI searches the project, reads the files it needs and proposes a change.</p></li>
-        <li><h3>Approve the change</h3><p>You see every changed line on a private page. Approving writes exactly that, and you can undo it.</p></li>
+        <li><h3>Approve the change</h3><p>You see every changed line on a private page. Approving writes exactly that, and you can undo it. A folder can also apply changes automatically, if you want that.</p></li>
       </ol>
     <figure>
       <picture>
         <source media="(max-width: 40rem)" srcset="dashboard-phone.webp" width="780" height="1440">
-        <img src="dashboard.webp" width="2200" height="1170" loading="lazy" alt="The PeekFile review page: two changes wait for approval, with recent decisions, the shared folders and the connected chat beside them.">
+        <img src="dashboard.webp" width="2200" height="1170" loading="lazy" alt="The PeekFile review page: three changes wait for approval. Beside them are the shared folders, one of which applies changes automatically, and the connected chat.">
       </picture>
       <figcaption>The review page, with sample files.</figcaption>
     </figure>
@@ -174,7 +174,7 @@
 
 <section class="dark" id="safety">
   <div class="wrap">
-    <h2>The AI never gets write access</h2>
+    <h2>You decide what gets written</h2>
     <div class="access">
       <div>
         <h3>It can use seven MCP tools</h3>
@@ -191,8 +191,8 @@
       <div>
         <h3>It cannot</h3>
         <ul class="no">
-          <li>Write, delete or run anything</li>
-          <li>Approve its own change</li>
+          <li>Delete files or run commands</li>
+          <li>Approve its own change, or turn on automatic approval</li>
           <li>Leave a shared folder, not even through a link</li>
           <li>Open files that look like keys or passwords, such as .env</li>
         </ul>
@@ -200,13 +200,14 @@
     </div>
     <div class="facts">
       <div><h3>An approval covers exactly what you saw</h3><p>It is tied to the old and the new content of every file. If anything differs, it is refused.</p></div>
+      <div><h3>Automatic approval is off until you want it</h3><p>You can turn it on for one folder, on your own computer. Files that make other tools run code, hidden characters and anything that looks like a key still wait for you.</p></div>
       <div><h3>The review page stays private</h3><p>It runs on your computer. The part that chat websites reach cannot open it, and does not contain the code that writes files.</p></div>
       <div><h3>A code for every connection</h3><p>A chat website connects only with a pairing code from your computer. A code works once, for two minutes.</p></div>
       <div><h3>Undo that keeps your work</h3><p>It brings the old version back only while the file is still as you approved it, so it never overwrites later edits.</p></div>
       <div><h3>What it does not protect you from</h3>
       <ul>
         <li>Everything the AI reads is sent to its provider. Share narrow folders.</li>
-        <li>If you approve without reading, the change is applied.</li>
+        <li>If you approve without reading, or turn on automatic approval, nobody checks the change first.</li>
         <li>A password inside an ordinary text file is not recognized as a secret.</li>
       </ul></div>
     </div>
@@ -255,7 +256,7 @@
       <details><summary>Does my computer have to be on?</summary><p>Yes. A chat can reach your files only while PeekFile runs. Stop it and the connection is gone.</p></details>
       <details><summary>Do I need Tailscale?</summary><p>Only for chat websites, because they reach your computer over the internet. Requests stay encrypted until they arrive on your computer. You can also use your own server and domain.</p></details>
       <details><summary>Which systems does it run on?</summary><p>It was tested on Windows 11 with Node.js 24. It is written for macOS and Linux too, but was not tried there yet.</p></details>
-      <details><summary>Has anyone checked the security?</summary><p>Two reviews by separate AI agents attacked the running program, and the problems they found were fixed, except one that is documented as a known limit. No person outside the project has reviewed it yet.</p></details>
+      <details><summary>Has anyone checked the security?</summary><p>Two reviews by separate AI agents attacked the running program, and the problems they found were fixed, except one that is documented as a known limit. Automatic approval is newer than both reviews. No person outside the project has reviewed it yet.</p></details>
       <details><summary>What does it cost?</summary><p>Nothing. PeekFile is free under the Apache 2.0 license.</p></details>
     </div>
   </div>
