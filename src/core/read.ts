@@ -48,19 +48,19 @@ export function readText(folders: Folder[], requested: string, maxBytes: number)
   return { ...file, ...text };
 }
 
-export function readFile(folders: Folder[], requested: string, startLine: number, maxLines: number) {
+export function readFile(folders: Folder[], requested: string, startLine: number, maxLines: number, maxChars = MAX_RESULT_CHARS) {
   const file = readText(folders, requested, MAX_READ_BYTES);
   const lines = file.text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   if (startLine > Math.max(lines.length, 1)) throw new PeekError(`${requested} has only ${lines.length} lines.`);
 
   let text = '';
   let next = startLine - 1;
-  while (next < lines.length && next < startLine - 1 + maxLines && text.length + lines[next]!.length <= MAX_RESULT_CHARS) {
+  while (next < lines.length && next < startLine - 1 + maxLines && text.length + lines[next]!.length <= maxChars) {
     text += lines[next++];
   }
   // One line that is longer than a whole result would otherwise stop the reader for good.
   const cut = text === '' && next < lines.length;
-  if (cut) text = lines[next++]!.slice(0, MAX_RESULT_CHARS);
+  if (cut) text = lines[next++]!.slice(0, maxChars);
 
   return {
     info: {
@@ -69,11 +69,35 @@ export function readFile(folders: Folder[], requested: string, startLine: number
       total_lines: lines.length,
       lines: lines.length === 0 ? 'the file is empty' : `${startLine}-${next}`,
       ...(file.eol !== 'lf' && { line_ends: file.eol }),
-      ...(cut && { warning: `Line ${next} is very long. Only its first ${MAX_RESULT_CHARS} characters are shown.` }),
+      ...(cut && { warning: `Line ${next} is very long. Only its first ${maxChars} characters are shown.` }),
       ...(next < lines.length && { next_start_line: next + 1 }),
     },
     text,
   };
+}
+
+/** Reads several files into one answer. One that cannot be read does not stop the others, and what no longer fits is named. */
+export function readFiles(folders: Folder[], requested: string[]): unknown[] {
+  const blocks: unknown[] = [];
+  const left: string[] = [];
+  let room = MAX_RESULT_CHARS;
+  for (const name of new Set(requested)) {
+    try {
+      const { info, text } = readFile(folders, name, 1, Infinity, room);
+      // Only the first one may come in part. Otherwise a file larger than one answer would never be read.
+      if (room < MAX_RESULT_CHARS && (info.next_start_line || info.warning)) {
+        left.push(name);
+        continue;
+      }
+      room -= text.length;
+      blocks.push(info, text);
+    } catch (error) {
+      if (!(error instanceof PeekError)) throw error;
+      blocks.push({ path: name, error: error.message });
+    }
+  }
+  if (left.length > 0) blocks.push({ not_read: left, note: 'These did not fit in this answer. Call read_files again with them.' });
+  return blocks;
 }
 
 export function listDirectory(folders: Folder[], requested: string, cursor: string | undefined) {

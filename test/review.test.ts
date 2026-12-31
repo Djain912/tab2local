@@ -1,11 +1,13 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Storage } from '../src/auth/storage.ts';
-import { closePending, getChange, listWaiting, propose } from '../src/core/changes.ts';
+import { approve } from '../src/core/apply.ts';
+import { changeFiles, changeHash, closePending, getChange, listWaiting, propose } from '../src/core/changes.ts';
 import { usePairingCode } from '../src/auth/pairing.ts';
-import { listFolders, shareFolder } from '../src/core/folders.ts';
+import { accessOf, listFolders, shareFolder } from '../src/core/folders.ts';
+import { saveOutput, startRun } from '../src/core/runs.ts';
 import { openStore, setMeta, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
 import { createLogin, identity, startReview } from '../src/http/review.ts';
@@ -99,7 +101,7 @@ test('refuses other hosts, tunnels and other websites', async () => {
   expect((await post(`/change/${id}/approve`, { ...form, token: 'x' })).status).toBe(403);
   expect((await post(`/change/${id}/approve`, { hash: form.hash })).status).toBe(403);
   expect((await post(`/change/${id}/approve`, form, { cookie: '' })).status).toBe(401);
-  expect((await post(`/change/${id}/approve`, { ...form, junk: 'x'.repeat(5000) })).status).toBe(413);
+  expect((await post(`/change/${id}/approve`, { ...form, junk: 'x'.repeat(20_000) })).status).toBe(413);
   expect((await get(`/change/${id}/approve`)).status, 'GET must not change anything').toBe(405);
   expect(getChange(store, id).status).toBe('pending');
   expect(read()).toBe('old\n');
@@ -281,14 +283,14 @@ test('a change to several files starts with links to each of them', async () => 
 test('automatic approval is switched on its folder page, and only from there', async () => {
   const token = /name="token" value="([^"]+)"/.exec((await get('/folder/notes')).body)![1]!;
   const isOn = () => Boolean(listFolders(store).find((f) => f.alias === 'notes')!.auto);
-  expect((await post('/folder/notes/auto', { auto: 'on', token: 'x' })).status).toBe(403);
-  expect((await post('/folder/notes/auto', { auto: 'on', token }, { origin: 'https://evil.example' })).status).toBe(403);
-  expect((await post('/folder/notes/auto', { auto: 'on', token }, { cookie: '' })).status).toBe(401);
-  expect((await get('/folder/notes/auto?auto=on')).status).toBe(405);
-  expect((await post('/folder/nope/auto', { auto: 'on', token })).status).toBe(404);
+  expect((await post('/folder/notes/access', { access: 'auto', token: 'x' })).status).toBe(403);
+  expect((await post('/folder/notes/access', { access: 'auto', token }, { origin: 'https://evil.example' })).status).toBe(403);
+  expect((await post('/folder/notes/access', { access: 'auto', token }, { cookie: '' })).status).toBe(401);
+  expect((await get('/folder/notes/access?access=auto')).status).toBe(405);
+  expect((await post('/folder/nope/access', { access: 'auto', token })).status).toBe(404);
   expect(isOn()).toBe(false);
 
-  expect(await post('/folder/notes/auto', { auto: 'on', token })).toMatchObject({ status: 303, headers: { location: '/' } });
+  expect(await post('/folder/notes/access', { access: 'auto', token })).toMatchObject({ status: 303, headers: { location: '/' } });
   expect((await get('/')).body).toContain('Applies changes automatically');
   const { id, read } = proposal('new\n');
   await expect.poll(() => getChange(store, id).status, { timeout: 5000 }).toBe('applied');
@@ -301,16 +303,83 @@ test('automatic approval is switched on its folder page, and only from there', a
   const held = propose(store, 'Scripts', [{ path: 'notes/package.json', base_sha256: null, content: '{}\n' }]).id;
   await expect.poll(() => getChange(store, held).note, { timeout: 5000 }).toContain('Not applied automatically');
   expect((await get('/')).body).toContain('<div class="why">Not applied automatically. notes/package.json: Can make other tools');
-  await post('/folder/notes/auto', { auto: 'off', token });
+  await post('/folder/notes/access', { access: 'ask', token });
   expect(isOn()).toBe(false);
 });
 
-test('a read-only folder has no automatic approval to choose', async () => {
-  const { status, body } = await get('/folder/plans');
-  expect(status).toBe(200);
-  expect(body).toContain('--propose');
-  expect(body).not.toContain('<form class="settings"');
+test('what the AI may do is changed on the folder page, step by step', async () => {
+  const { body } = await get('/folder/plans');
+  expect(body).toMatch(/value="read" checked/);
+  const token = /name="token" value="([^"]+)"/.exec(body)![1]!;
+  const access = () => accessOf(listFolders(store).find((f) => f.alias === 'plans')!);
+  for (const next of ['auto', 'ask', 'read', 'ask', 'read'] as const) {
+    expect((await post('/folder/plans/access', { access: next, token })).status).toBe(303);
+    expect(access()).toBe(next);
+  }
+  expect((await post('/folder/plans/access', { access: 'all', token })).status).toBe(400);
+  expect((await post('/folder/plans/access', { token })).status).toBe(400);
+  expect(access()).toBe('read');
   for (const url of ['/folder', '/folder/', '/folder/nope', '/folder/notes/x']) expect((await get(url)).status, url).toBe(404);
+});
+
+test('a folder is picked, shared and removed on the page', async () => {
+  const base = path.dirname(root);
+  write(base, { 'Projects/web shop & co/a.txt': 'x', 'Projects/.hidden/a.txt': 'x', 'Projects/note.txt': 'x' });
+  const at = (dir: string) => `/share?at=${encodeURIComponent(dir)}`;
+  const { body } = await get(at(path.join(base, 'Projects')));
+  expect(body).toContain(`<a href="${at(path.join(base, 'Projects', 'web shop & co'))}">web shop &amp; co</a>`);
+  expect(body).toContain(`<a href="${at(base)}">Up one folder</a>`);
+  expect(body).not.toMatch(/\.hidden|note\.txt/);
+  expect((await get(at(base))).body, 'the parent of shared folders').toMatch(/<i>shared<\/i>/);
+  expect((await get(at(root))).body).toContain('already shared as <a href="/folder/notes">');
+
+  const token = /name="token" value="([^"]+)"/.exec(body)![1]!;
+  const dir = path.join(base, 'Projects', 'web shop & co');
+  const shared = () => listFolders(store).find((f) => f.path === dir);
+  for (const [form, headers, status] of [[{ token: 'x' }, {}, 403], [{ token }, { origin: 'https://evil.example' }, 403], [{ token }, { cookie: '' }, 401]] as const)
+    expect((await post('/share/add', { path: dir, access: 'ask', ...form }, headers)).status).toBe(status);
+  expect((await get('/share/add')).status).toBe(405);
+  const refused = await post('/share/add', { path: dir, name: 'No <good> name', access: 'ask', token });
+  expect(refused).toMatchObject({ status: 400, body: expect.stringContaining('&quot;no &lt;good&gt; name&quot; cannot be used as a name') });
+  expect(shared()).toBeUndefined();
+
+  expect(await post('/share/add', { path: `"${dir}"`, name: '', access: 'ask', token })).toMatchObject({ status: 303, headers: { location: '/' } });
+  expect(shared()).toMatchObject({ alias: 'web-shop-co', mode: 'propose', auto: 0 });
+  // A stale page cannot leave more rights than it shows.
+  await post('/folder/web-shop-co/access', { access: 'auto', token });
+  await post('/share/add', { path: dir, access: 'read', token });
+  expect(shared()).toMatchObject({ mode: 'read', auto: 0 });
+  await post('/share/add', { path: dir, access: 'auto', token });
+  expect(shared(), 'automatic needs its own page').toMatchObject({ mode: 'read' });
+  expect((await post('/folder/web-shop-co/unshare', { token: 'x' })).status).toBe(403);
+  expect((await post('/folder/web-shop-co/unshare', { token })).headers.location).toBe('/');
+  expect(shared()).toBeUndefined();
+  expect(readFileSync(path.join(dir, 'a.txt'), 'utf8')).toBe('x');
+});
+
+test('the folder page says why a place cannot be shared, and never contacts another computer', async () => {
+  const home = await get('/share');
+  expect(home.status).toBe(200);
+  expect(home.body).toContain('is too broad');
+  expect(home.body).not.toContain('Share this folder');
+  for (const bad of ['\\\\evil.example\\share', '//evil.example/share', '"\\\\evil.example\\share"', '\\\\?\\UNC\\evil.example\\share', '\\\\.\\pipe\\x']) {
+    const start = Date.now();
+    const answer = await get(`/share?at=${encodeURIComponent(bad)}`);
+    expect(answer, bad).toMatchObject({ status: 400, body: expect.stringMatching(/Network folders|whole path|There is no folder/) });
+    expect(Date.now() - start, 'no lookup of that name').toBeLessThan(1000);
+  }
+  for (const bad of ['projects', '../x', path.join(root, 'nope'), path.join(root, 'nope\0')]) expect((await get(`/share?at=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
+});
+
+test('test results are listed on the folder page and can be deleted', async () => {
+  const folder = listFolders(store).find((f) => f.alias === 'notes')!;
+  const id = startRun(store, folder, 'npm test -- <x>');
+  saveOutput(store, id, folder, 'out\n', 2);
+  const { body } = await get('/folder/notes');
+  expect(body).toContain('npm test -- &lt;x&gt;');
+  expect(body).toContain('Failed with exit code 2');
+  await post('/folder/notes/forget', { token: /name="token" value="([^"]+)"/.exec(body)![1]! });
+  expect((await get('/folder/notes')).body).toContain('peekfile run npm test');
 });
 
 test('the theme is kept in a cookie and leads back to the same page', async () => {
@@ -325,4 +394,82 @@ test('the theme is kept in a cookie and leads back to the same page', async () =
     expect((await pick('light', from)).headers.location, from).toBe(to);
   expect((await pick('neon', origin)).status).toBe(400);
   expect((await post('/theme', { theme: 'dark' }, { origin: 'https://evil.example' })).status).toBe(403);
+});
+
+test('a rejection can carry a message, and Enter in it cannot approve', async () => {
+  const { id, read } = proposal();
+  const page = (await get(`/change/${id}`)).body;
+  expect(page).toMatch(/<textarea name="message"/);
+  expect(page).not.toMatch(/<input(?![^>]*type="hidden")/);
+  await post(`/change/${id}/reject`, { ...formOf(page), message: '  Use the <old>\r\nfunction  ' });
+  expect(getChange(store, id)).toMatchObject({ status: 'rejected', note: 'Use the <old> function' });
+  expect(read()).toBe('old\n');
+  expect((await get(`/change/${id}`)).body).toContain('You wrote: “Use the &lt;old&gt; function” The chat does not get this by itself.');
+  expect((await get('/history')).body).toContain('You wrote: Use the &lt;old&gt; function');
+  const long = proposal();
+  expect((await post(`/change/${long.id}/reject`, { ...formOf((await get(`/change/${long.id}`)).body), message: '\u20ac'.repeat(1500) })).status).toBe(303);
+  expect(getChange(store, long.id).note).toHaveLength(1000);
+});
+
+test('changed words are marked, and still escaped', async () => {
+  write(root, { 'w.html': '<p>size two\n' });
+  const { id } = propose(store, 'Words', [{ path: 'notes/w.html', base_sha256: sha256('<p>size two\n'), content: '<p>size &\u200b<\n' }]);
+  const { body } = await get(`/change/${id}`);
+  expect(body).toContain('&lt;p&gt;size <del>two</del></td>');
+  expect(body).toContain('&lt;p&gt;size <ins>&amp;<span class="mark">U+200B</span>&lt;</ins></td>');
+  closePending(store, id, 'discarded');
+});
+
+test('a whole session is undone at once, and what cannot be undone is named', async () => {
+  const file = (name: string) => readFileSync(path.join(root, name), 'utf8');
+  write(root, { 's1.txt': 'one\n', 's2.txt': 'two\n' });
+  const step = (name: string, from: string, to: string, by = 'ai at claude.ai') => {
+    const { id } = propose(store, `${name} ${to.trim()}`, [{ path: `notes/${name}`, base_sha256: from ? sha256(from) : null, content: to }], by);
+    approve(store, id, changeHash(changeFiles(store, id)));
+    return id;
+  };
+  const first = step('s1.txt', 'one\n', 'ONE\n');
+  step('s1.txt', 'ONE\n', 'ONE!\n');
+  step('s2.txt', 'two\n', 'TWO\n');
+  step('s3.txt', '', 'new\n');
+  const other = step('s4.txt', '', 'x\n', 'ai at chatgpt.com');
+  const waiting = propose(store, 'Waits', [{ path: 'notes/s5.txt', base_sha256: null, content: 'x\n' }], 'ai at claude.ai').id;
+  const { session } = getChange(store, first);
+  expect([first, getChange(store, waiting).session]).toEqual([session, session]);
+  expect(getChange(store, other).session).toBe(other);
+
+  expect((await get('/history')).body).toMatch(new RegExp(`Session with claude\\.ai</h2><a href="/session/${session}">Undo 4 together`));
+  expect((await get(`/change/${first}`)).body).toContain(`<a href="/session/${session}">Undo 4 changes of this session</a>`);
+  expect((await get(`/change/${other}`)).body).not.toContain('/session/');
+  const { body } = await get(`/session/${session}`);
+  expect(body).toContain('Undo 4 changes</button>');
+  expect(body).toContain('1 change that waits for you is not touched');
+  const token = /name="token" value="([^"]+)"/.exec(body)![1]!;
+  expect((await post(`/session/${session}/undo`, { token: 'x' })).status).toBe(403);
+  expect((await post(`/session/${session}/undo`, { token }, { origin: 'https://evil.example' })).status).toBe(403);
+  expect((await get(`/session/${session}/undo`)).status).toBe(405);
+  expect(file('s1.txt')).toBe('ONE!\n');
+
+  // Work that came after a change is never overwritten.
+  write(root, { 's2.txt': 'my own work\n' });
+  const result = await post(`/session/${session}/undo`, { token });
+  expect(result).toMatchObject({ status: 409, body: expect.stringContaining('“s2.txt TWO” is not undone: notes/s2.txt was changed after this was applied') });
+  expect([file('s1.txt'), file('s2.txt'), file('s4.txt')]).toEqual(['one\n', 'my own work\n', 'x\n']);
+  expect(existsSync(path.join(root, 's3.txt'))).toBe(false);
+  expect(getChange(store, waiting).status).toBe('pending');
+  write(root, { 's2.txt': 'TWO\n' });
+  expect((await post(`/session/${session}/undo`, { token })).headers.location).toBe(`/session/${session}`);
+  expect(file('s2.txt')).toBe('two\n');
+  expect((await get(`/session/${session}`)).body).toContain('Nothing here can be undone');
+  expect((await get('/session/0123456789ab')).status).toBe(404);
+  closePending(store, waiting, 'discarded');
+});
+
+test('a pause of an hour starts a new session', () => {
+  const make = () => propose(store, 'x', [{ path: `notes/p${n++}.txt`, base_sha256: null, content: 'x\n' }], 'ai at pause.example').id;
+  const [a, b] = [make(), make()];
+  store.db.prepare("UPDATE changes SET created_at = created_at - 3700000 WHERE client = 'ai at pause.example'").run();
+  const c = make();
+  expect([a, b, c].map((id) => getChange(store, id).session)).toEqual([a, a, c]);
+  for (const id of [a, b, c]) closePending(store, id, 'discarded');
 });

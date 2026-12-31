@@ -11,11 +11,11 @@ export class HttpError extends Error {
   }
 }
 
-export async function readForm(req: IncomingMessage): Promise<URLSearchParams> {
+export async function readForm(req: IncomingMessage, maxChars = 4096): Promise<URLSearchParams> {
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 4096) throw new HttpError(413, 'That request is too large.');
+    if (body.length > maxChars) throw new HttpError(413, 'That request is too large.');
   }
   return new URLSearchParams(body);
 }

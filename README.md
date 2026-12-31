@@ -34,6 +34,8 @@ Share your project. Without `--propose`, the AI can only read it.
 peekfile share "C:\Users\me\Projects\shop" --propose
 ```
 
+You can also do this on the review page: press "Share one" and pick the folder. There you change what the AI may do in a folder, and stop sharing it.
+
 Now connect [a web chat](#connect-a-web-chat) or [an app on your computer](#connect-an-app-on-your-computer).
 
 ## Connect a web chat
@@ -80,9 +82,22 @@ Open the review page and leave it running:
 peekfile review
 ```
 
+## Work with the chat
+
+- **Whole project.** The chat first asks for a map: every file, with the names of the functions and classes in your JavaScript, TypeScript and Python code. Then it opens the files it needs, several at once. A large project does not fit into one answer, so it reads that in parts.
+- **Test results.** Put `peekfile run` in front of a command and the chats can read what it prints. Only you can start a command.
+
+  ```
+  peekfile run npm test
+  ```
+
+  Then tell the chat "the tests fail, look at the output". PeekFile takes out what looks like a key and the values of your secret environment variables, but not every secret has a form it knows. Run it inside a shared folder. Results are deleted after 24 hours, or when you press "Delete these results" on the page of the folder.
+- **Reject with a message.** Write what the chat should do instead, then press Reject. The chat does not get it by itself: tell it "I rejected it, read my message".
+- **Undo a session.** History shows which changes belong together, and one button undoes them all. Chats do not say which conversation a change comes from, so a session is all changes from one app with less than an hour between them. Files you edited since stay as they are.
+
 ## Apply changes automatically
 
-You can let PeekFile apply changes in a folder without asking you. It is off until you turn it on: on the review page, open Settings next to the folder and choose "Apply it automatically". The AI cannot do this, and neither can your phone.
+You can let PeekFile apply changes in a folder without asking you. It is off until you turn it on: on the review page, open Settings next to the folder and choose "Apply changes automatically". The AI cannot do this, and neither can your phone.
 
 - It starts with the next change. What waits already keeps waiting.
 - Each change is in History as "Applied automatically", and you can undo it there.
@@ -113,6 +128,7 @@ From then on, the AI gives you a link in the chat for each change it proposes. `
 | `peekfile share <folder> [--as <name>] [--propose]` | Shares a folder. Run it again to change between read-only and `--propose` |
 | `peekfile unshare <name>` | Stops sharing. Takes effect at once |
 | `peekfile folders` | Lists shared folders |
+| `peekfile run <command>` | Runs your command and lets the chats read what it prints |
 | `peekfile review [--port <n>] [--no-open]` | Opens the review page |
 | `peekfile undo <change-id>` | Undoes a change without the review page |
 | `peekfile connect` | Shows how to connect an AI app on this computer |
@@ -132,7 +148,7 @@ From then on, the AI gives you a link in the chat for each change it proposes. `
 
 ## What the AI cannot do
 
-It cannot delete files, run commands or use the network through PeekFile. It cannot approve a change or turn on automatic approval. It cannot open files whose names suggest secrets (`.env`, `*.pem`, `id_rsa`, `.git`, `credentials*` and similar) or whose content looks like a private key or a known access token. It cannot follow a link out of a shared folder.
+It cannot delete files, run commands or use the network through PeekFile. It can read the output of a command only if you started it with `peekfile run`. It cannot approve a change, turn on automatic approval or share a folder. It cannot open files whose names suggest secrets (`.env`, `*.pem`, `id_rsa`, `.git`, `credentials*` and similar) or whose content looks like a private key or a known access token. It cannot follow a link out of a shared folder.
 
 ## What PeekFile does not protect you from
 
@@ -146,7 +162,7 @@ It cannot delete files, run commands or use the network through PeekFile. It can
 
 ## Your data
 
-PeekFile keeps its data in `.peekfile` in your user folder, or in `PEEKFILE_HOME` if you set it. That includes the old and new content of every proposed file, for 30 days after you decide on it. The text of a withdrawn or expired change is deleted at once. It also keeps which chat websites are connected; their tokens are stored only as hashes. `audit.log` there records each action with its time, paths and result, and never file content.
+PeekFile keeps its data in `.peekfile` in your user folder, or in `PEEKFILE_HOME` if you set it. That includes the old and new content of every proposed file, for 30 days after you decide on it. The text of a withdrawn or expired change is deleted at once. It also keeps which chat websites are connected; their tokens are stored only as hashes. The last 20 results of `peekfile run` are kept for up to 24 hours. `audit.log` there records each action with its time, paths and result, and never file content.
 
 One limit on Windows: an approved file is replaced by a new one that gets the permissions of its folder. If you gave a single file special permissions, set them again.
 

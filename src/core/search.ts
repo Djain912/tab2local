@@ -20,19 +20,22 @@ function parseCursor(cursor: string): Position {
   throw new PeekError('That cursor is not valid. Call again without it.');
 }
 
-/** Walks in a fixed order so that a search can resume. Links are not followed: no loops, no duplicates. */
-function* walk(dir: string, above: string[], from: string[]): Generator<{ names: string[]; isFile: boolean }> {
-  let entries: Dirent[];
+/** What the AI may know of in one real folder, in a fixed order. Links are left out: no loops, no duplicates. */
+export function entriesOf(dir: string): Dirent[] {
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => (entry.isFile() || entry.isDirectory()) && entry.name !== 'node_modules' && !isSecretName(entry.name))
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
   } catch {
-    return;
+    return [];
   }
-  entries.sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+/** Walks in a fixed order so that a search can resume. */
+function* walk(dir: string, above: string[], from: string[]): Generator<{ names: string[]; isFile: boolean }> {
   const [first, ...rest] = from;
-  for (const entry of entries) {
+  for (const entry of entriesOf(dir)) {
     if (first !== undefined && entry.name < first) continue;
-    if (!(entry.isFile() || entry.isDirectory()) || entry.name === 'node_modules' || isSecretName(entry.name)) continue;
     const names = [...above, entry.name];
     const inside = entry.name === first ? rest : [];
     if (inside.length === 0) yield { names, isFile: entry.isFile() };

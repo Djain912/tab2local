@@ -108,7 +108,20 @@ An independent review of the sign-in found 7 defects, none of which gave a stran
 - **Amber marks only what a person has to read**, which is the same list. Before, it marked every source file, so in a code project it was on everything. Source files still say "can run code" and come before other files.
 - **The look of the review pages follows the website**: black and white, rows between lines instead of boxes, one heavier list for what waits. Colour always means something: green and red are lines of a change, amber asks for care. The header is black in both themes. Checked against the rules of [Antislop](https://github.com/miqdadbadjuber/anti-slop) (MIT), which was read, not installed.
 - **The theme follows the system until the user picks one.** The choice is a cookie, one for each browser, and the server adds it to the styles. The pages still have no JavaScript.
-- **The first review page is an overview**: what waits, the last five decisions, the shared folders and the connected chat websites. It only shows folders; sharing stays in the terminal, so a page in a browser can never widen what the AI reads. The settings of a folder have a page of their own, because the first page reloads every 3 seconds while nothing waits, and every 30 seconds otherwise, because a reload moves the keyboard focus back to the top.
+- **The first review page is an overview**: what waits, the last five decisions, the shared folders and the connected chat websites. Sharing has a page of its own (see below). The settings of a folder have a page of their own, because the first page reloads every 3 seconds while nothing waits, and every 30 seconds otherwise, because a reload moves the keyboard focus back to the top.
+
+## Working with a whole project (1 January 2027, asked for by the user)
+
+- **The map is made on each call, not kept as an index.** It takes under 0.1 s for this project and never shows an old state. Names come from simple patterns for JavaScript, TypeScript and Python, because a real parser for each language would be a new dependency. A name it misses is still found by a search.
+- **An answer has a size limit** (50,000 characters for the map, 95,000 for several files), because chats cut or refuse longer ones. What did not fit is named, so the chat can ask for it.
+- **`peekfile run` is how a chat sees test results.** The user starts the command, so no tool runs anything. A chat that could start tests could run any code, because it can also propose the tests.
+- **The output is cleaned before it is stored**, not when it is shown, so the data folder never holds what was found. The command line itself is cleaned too.
+- **A rejection can carry a message.** The field is a text area with more than one line, because Enter in a one-line field would press the first button of the form, which approves. MCP cannot push a message into a chat, so the page says what to tell it.
+- **Changed words are marked** only if two lines have at least 30 percent in common. Below that the marks are noise. Lines over 2,000 characters are not compared.
+- **Folders can now be shared on the review page.** Before, only the terminal could do that. It is as safe as the switch for automatic approval, which was already there: sign-in, a token in the form, the Origin check, and never from the phone. The rule for the phone is now general: it can take rights from the AI, never give any. Automatic approval cannot be chosen while sharing, because its warnings are on the page of the folder.
+- **A session is guessed from time.** The protocol has no id for a conversation that all chats send. Changes from one app with less than an hour between them belong together. Two conversations in the same app at the same time are mixed, and the page lists every change before the button.
+- **A chat waits until an automatic change is finished.** Before, it stopped waiting at the first status after "pending", so it could be told "applying". The end-to-end test failed now and then because of this.
+- **Undoing a session is one undo after the other**, the last change first. If one fails because its file was edited since, the others still happen and the page names the one that did not. All or nothing would mean that one edited file blocks everything.
 
 ## Fixed defects of 0.1
 
@@ -166,7 +179,6 @@ It does not promise that a web chat always works after an agent limit. On 2027-0
 ## Left out of 0.1
 
 - `init`: the first command creates what it needs.
-- Marking the changed words inside a changed line.
 
 ## Checked facts
 

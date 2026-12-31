@@ -1,8 +1,10 @@
 import type { App } from '../auth/apps.ts';
 import { type ChangeFile, type ChangeSummary, EXPIRES_MS, type Status } from '../core/changes.ts';
-import { countLines, DIFF_MS, type DiffLine, diffFiles } from '../core/diff.ts';
+import { compareWords, countLines, DIFF_MS, type DiffLine, diffFiles, type Part } from '../core/diff.ts';
+import { ACCESS, type Access, accessOf, type Place } from '../core/folders.ts';
 import type { Folder } from '../core/pathguard.ts';
 import { canRun, HIDDEN, mustAsk } from '../core/risks.ts';
+import { type Run, stateOf } from '../core/runs.ts';
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -22,6 +24,8 @@ const THEME = `<form class="theme" method="post" action="/theme">
 <button name="theme" value="dark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6.2 1.2a6 6 0 0 0 8.6 8.6A7.1 7.1 0 1 1 6.2 1.2Z"/></svg>Dark mode</button>
 <button name="theme" value="light"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.4" fill="currentColor"/><path stroke="currentColor" stroke-width="1.6" d="M8 0v2.4M8 13.6V16M0 8h2.4M13.6 8H16M2.3 2.3 4 4M12 12l1.7 1.7M2.3 13.7 4 12M12 4l1.7-1.7"/></svg>Light mode</button>
 </form>`;
+
+export const MAX_MESSAGE = 1000;
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -84,7 +88,7 @@ function row(change: ChangeSummary, status: string, time: string, button = ''): 
   const sum = (key: 'added' | 'removed') => change.files.reduce((n, f) => n + f[key], 0);
   return `<li class="row">
 <div class="what"><a class="title" href="/change/${change.id}">${show(change.title)}</a>
-<div class="path">${show(first?.path ?? '')}${first?.is_new ? ' <i>new</i>' : ''}${rest.length > 0 ? ` <i>and ${count(rest.length, 'more file')}</i>` : ''}</div>${change.status === 'pending' && change.note ? `<div class="why">${show(change.note)}</div>` : ''}</div>
+<div class="path">${show(first?.path ?? '')}${first?.is_new ? ' <i>new</i>' : ''}${rest.length > 0 ? ` <i>and ${count(rest.length, 'more file')}</i>` : ''}</div>${change.status === 'pending' && change.note ? `<div class="why">${show(change.note)}</div>` : change.status === 'rejected' && change.note ? `<div class="said">You wrote: ${show(change.note)}</div>` : ''}</div>
 <div class="meta"><span>${status}</span> <span>${time}</span></div>
 ${totals(sum('added'), sum('removed'))}${button}
 </li>`;
@@ -92,28 +96,34 @@ ${totals(sum('added'), sum('removed'))}${button}
 
 const decided = (change: ChangeSummary) => row(change, `<strong class="${change.status}">${statusOf(change)}</strong>`, ago(change.closed_at!));
 
+/** The app that proposed a change, as the user knows it. */
+const appOf = (change: ChangeSummary) => show(change.client.replace(/^ai( at )?/, '') || 'an app on this computer');
+
 /** Long paths break after a slash. */
 const showPath = (path: string) => path.split(/(?<=[\\/])/).map(show).join('<wbr>');
 
-export function waitingPage(changes: ChangeSummary[], recent: ChangeSummary[], folders: Folder[], apps: App[]): string {
+export function waitingPage(changes: ChangeSummary[], recent: ChangeSummary[], folders: Folder[], apps: App[], sessions: Map<string, number>, isPhone: boolean): string {
   const title = changes.length === 0 ? (folders.length > 0 ? 'Nothing is waiting' : 'Share a folder to start') : `${count(changes.length, 'change')} ${changes.length === 1 ? 'waits' : 'wait'} for you`;
   const waiting = changes.map((c) =>
     row(c, c.status === 'pending' ? ago(c.created_at) : `<strong>${STATUS[c.status]}</strong>`, c.status === 'pending' ? expiry(c) : ago(c.created_at), '<span class="button" aria-hidden="true">Review</span>'),
   );
   const empty = folders.length > 0
     ? '<p>When a chat proposes a change, it shows up here by itself.</p>'
-    : '<p>Run this in a terminal, with the folder the AI may read:</p><pre>peekfile share C:\\path\\to\\folder --propose</pre><p>Then connect your AI app. This prints how:</p><pre>peekfile connect</pre>';
+    : isPhone ? '<p>Folders are shared on the computer that runs PeekFile.</p>'
+    : '<p>Choose the project that your AI may read. Nothing else on this computer is open to it.</p><p><a class="button" href="/share">Choose a folder</a></p><p>Then connect your AI app. This prints how:</p><pre>peekfile connect</pre>';
   const shared = folders.map((f) => `<li><div class="head"><b>${show(f.alias)}</b><a href="/folder/${f.alias}" aria-label="Settings of ${show(f.alias)}">Settings</a></div><div class="path">${showPath(f.path)}</div><div class="meta">${f.auto ? '<span class="care">Applies changes automatically</span>' : f.mode === 'propose' ? 'Asks you before each change' : 'Read only'}</div></li>`);
   const chats = apps.map((app) => `<li><b>${show(app.site)}</b><div class="meta">last seen ${ago(app.lastSeen)}</div></li>`);
+  const last = recent[0];
+  const together = last && sessions.get(last.session);
   const body = `<div class="home">
 <div>
 <h1>${title}</h1>
 ${waiting.length > 0 ? `<ul class="list waiting">${waiting.join('\n')}</ul>` : `<div class="empty">${empty}</div>`}
-${recent.length > 0 ? `<div class="head"><h2>Recent</h2><a href="/history">All history</a></div>\n<ul class="list">${recent.map(decided).join('\n')}</ul>` : ''}
+${recent.length > 0 ? `<div class="head"><h2>Recent</h2><a href="/history">All history</a></div>\n<ul class="list">${recent.map(decided).join('\n')}</ul>${together ? `\n<p><a href="/session/${last.session}">Undo ${together} changes from ${appOf(last)} together</a></p>` : ''}` : ''}
 </div>
 <aside>
-<h2>Shared folders</h2>
-${shared.length > 0 ? `<ul class="list">${shared.join('\n')}</ul>\n<p class="meta">To share another, run <code>peekfile share</code>.</p>` : '<p class="meta">None yet.</p>'}
+<div class="head"><h2>Shared folders</h2>${isPhone ? '' : '<a href="/share">Share one</a>'}</div>
+${shared.length > 0 ? `<ul class="list">${shared.join('\n')}</ul>` : '<p class="meta">None yet.</p>'}
 <div class="head"><h2>Chat websites</h2><a href="/apps">${apps.length > 0 ? 'Manage' : 'Connect one'}</a></div>
 ${chats.length > 0 ? `<ul class="list">${chats.join('\n')}</ul>` : '<p class="meta">None connected.</p>'}
 </aside>
@@ -121,18 +131,36 @@ ${chats.length > 0 ? `<ul class="list">${chats.join('\n')}</ul>` : '<p class="me
   return page('Waiting', 'waiting', changes.length, body, changes.length === 0 ? 3 : 30);
 }
 
-export function folderPage(folder: Folder, waiting: number, token: string, isPhone: boolean): string {
-  const choice = (value: 'on' | 'off', name: string, text: string) =>
-    `<label class="choice"><input type="radio" name="auto" value="${value}"${(value === 'on') === Boolean(folder.auto) ? ' checked' : ''}${value === 'on' && isPhone && !folder.auto ? ' disabled' : ''}><span><b>${name}</b> <span class="meta">${text}</span></span></label>`;
-  const settings =
-    folder.mode === 'read'
-      ? `<p>The AI can only read this folder. To let it propose changes, run this in a terminal:</p><pre>peekfile share "${show(folder.path)}" --propose</pre>`
-      : `<form class="settings" method="post" action="/folder/${folder.alias}/auto"><input type="hidden" name="token" value="${token}">
-<fieldset>
-<legend>When a chat proposes a change</legend>
-${choice('off', 'Ask me first', 'You read every changed line, then approve or reject it. Nothing is written before that.')}
-${choice('on', 'Apply it automatically', `The file changes right away, without you looking. You find each change in History and can undo it there.${isPhone && !folder.auto ? ' You can only turn this on at the computer.' : ''}`)}
-</fieldset>
+const CHOICES: Record<Access, [name: string, text: string]> = {
+  read: ['Only read', 'The AI can look at the files. It cannot propose changes.'],
+  ask: ['Ask me before each change', 'You read every changed line, then approve or reject it. Nothing is written before that.'],
+  auto: ['Apply changes automatically', 'Files change right away, without you looking. You find each change in History and can undo it there.'],
+};
+
+function accessChoices(options: Access[], chosen: Access, disabled: Access[] = []): string {
+  const rows = options.map((value) => {
+    const [name, text] = CHOICES[value];
+    const off = disabled.includes(value);
+    return `<label class="choice"><input type="radio" name="access" value="${value}"${value === chosen ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>${name}</b> <span class="meta">${text}${off ? ' You can only choose this at the computer.' : ''}</span></span></label>`;
+  });
+  return `<fieldset>\n<legend>What the AI may do here</legend>\n${rows.join('\n')}\n</fieldset>`;
+}
+
+export function folderPage(folder: Folder, runs: Run[], waiting: number, token: string, isPhone: boolean): string {
+  const now = accessOf(folder);
+  const hidden = `<input type="hidden" name="token" value="${token}">`;
+  const results = runs.map((run) => {
+    const state = stateOf(run);
+    return `<li><div class="path">${show(run.command)}</div><div class="meta"><strong class="${state}">${{ succeeded: 'Succeeded', failed: `Failed with exit code ${run.exit_code}`, running: 'Still running', stopped: 'Stopped' }[state]}</strong> ${ago(run.ended_at ?? run.started_at)}</div></li>`;
+  });
+  return page(
+    folder.alias,
+    null,
+    waiting,
+    `<h1>${show(folder.alias)}</h1>
+<p class="path">${showPath(folder.path)}</p>
+<form class="settings" method="post" action="/folder/${folder.alias}/access">${hidden}
+${accessChoices(ACCESS, now, isPhone ? ACCESS.slice(ACCESS.indexOf(now) + 1) : [])}
 <h2>Before you choose automatic</h2>
 <ul class="points">
 <li>Every connected chat can then change this folder. Code it writes can run at once, for example when a dev server reloads or your editor checks it.</li>
@@ -141,14 +169,104 @@ ${choice('on', 'Apply it automatically', `The file changes right away, without y
 <li>It starts with the next change. What waits now keeps waiting.</li>
 </ul>
 <div class="bar"><button class="main">Save</button><a href="/">Cancel</a></div>
-</form>`;
-  return page(folder.alias, null, waiting, `<h1>${show(folder.alias)}</h1>\n<p class="path">${showPath(folder.path)}</p>\n${settings}`);
+</form>
+<section class="part">
+<h2>Test results the chats can read</h2>
+${
+  results.length > 0
+    ? `<ul class="list">${results.join('\n')}</ul>
+<form method="post" action="/folder/${folder.alias}/forget">${hidden}<button>Delete these results</button></form>`
+    : '<p>Put <code>peekfile run</code> in front of a command in this folder, and the chats can read what it prints. Results are deleted after 24 hours.</p><pre>peekfile run npm test</pre>'
+}
+</section>
+<section class="part">
+<h2>Stop sharing</h2>
+<p>The AI can no longer open this folder. Your files stay as they are. Changes that still wait for it can no longer be approved.</p>
+<form method="post" action="/folder/${folder.alias}/unshare">${hidden}<button>Stop sharing ${show(folder.alias)}</button></form>
+</section>`,
+  );
 }
 
-export function historyPage(changes: ChangeSummary[], waiting: number, newer: string | null, older: string | null): string {
-  const list = changes.length > 0 ? `<ul class="list">${changes.map(decided).join('\n')}</ul>` : '<p>Nothing here yet. Decided changes are kept for 30 days.</p>';
+/** Pick a folder by walking to it or by its path. `refusal` says why the open one cannot be shared. */
+export function sharePage(place: Place, refusal: string, shared: Folder[], waiting: number, token: string, problem?: string): string {
+  const link = (path: string, text: string) => `<a href="/share?at=${encodeURIComponent(path)}">${text}</a>`;
+  const sharedAs = (path: string) => shared.find((f) => f.path === path)?.alias;
+  const here = sharedAs(place.at);
+  const rows = place.folders.map((f) => `<li>${link(f.path, show(f.name))}${sharedAs(f.path) ? ' <i>shared</i>' : ''}</li>`);
+  const form = here
+    ? `<p>This folder is already shared as <a href="/folder/${here}">${show(here)}</a>.</p>`
+    : refusal
+    ? `<p>${show(refusal)}</p>`
+    : `<form class="settings" method="post" action="/share/add"><input type="hidden" name="token" value="${token}"><input type="hidden" name="path" value="${show(place.at)}">
+${accessChoices(['read', 'ask'], 'ask')}
+<label for="name">Name for the chats</label>
+<p class="meta" id="hint">Leave it empty to use the name of the folder.</p>
+<div class="enter plain"><input id="name" name="name" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="hint"></div>
+<p class="meta">Everything the AI reads in this folder is sent to its provider.</p>
+<div class="bar"><button class="main">Share this folder</button><a href="/">Cancel</a></div>
+</form>`;
+  return page(
+    'Share a folder',
+    null,
+    waiting,
+    `<h1>Share a folder</h1>
+${problem ? `<p class="note" role="alert">${show(problem)}</p>` : ''}
+<form method="get" action="/share">
+<label for="at">Folder</label>
+<p class="meta" id="how">Paste its path, or walk to it below.</p>
+<div class="enter plain wide"><input id="at" name="at" value="${show(place.at)}" autocomplete="off" spellcheck="false" aria-describedby="how"><button>Open</button></div>
+</form>
+<div class="pick">
+<section>
+<h2>Folders in here</h2>
+<ul class="list">${place.parent ? `<li>${link(place.parent, 'Up one folder')}</li>` : ''}${rows.join('\n')}</ul>
+${rows.length === 0 ? '<p class="meta">There are no folders in this one.</p>' : ''}
+</section>
+<section>
+<h2 class="path">${showPath(place.at)}</h2>
+${form}
+</section>
+</div>`,
+  );
+}
+
+export function historyPage(changes: ChangeSummary[], sessions: Map<string, number>, waiting: number, newer: string | null, older: string | null): string {
+  // Changes that can be undone together stand under one heading, the others in between.
+  const groups: { session: string; changes: ChangeSummary[] }[] = [];
+  for (const change of changes) {
+    const session = sessions.has(change.session) ? change.session : '';
+    if (groups.at(-1)?.session !== session) groups.push({ session, changes: [] });
+    groups.at(-1)!.changes.push(change);
+  }
+  const list = groups
+    .map(({ session, changes }) => {
+      const head = session && `<div class="head group"><h2>Session with ${appOf(changes[0]!)}</h2><a href="/session/${session}">Undo ${sessions.get(session)} together</a></div>\n`;
+      return `${head}<ul class="list">${changes.map(decided).join('\n')}</ul>`;
+    })
+    .join('\n') || '<p>Nothing here yet. Decided changes are kept for 30 days.</p>';
   const pages = [newer && `<a href="${newer}">Newer</a>`, older && `<a href="${older}">Older</a>`].filter(Boolean).join(' ');
   return page('History', 'history', waiting, `<h1>History</h1>${list}${pages && `<p class="pages">${pages}</p>`}`);
+}
+
+export function sessionPage(session: string, changes: ChangeSummary[], waiting: number, token: string, problems: string[]): string {
+  const applied = changes.filter((c) => c.status === 'applied').length;
+  const open = changes.filter((c) => c.closed_at === null).length;
+  const rows = changes.map((c) => (c.closed_at === null ? row(c, `<strong>${STATUS[c.status]}</strong>`, ago(c.created_at)) : decided(c)));
+  return page(
+    'Session',
+    'history',
+    waiting,
+    `<h1>Session with ${appOf(changes[0]!)}</h1>
+<p class="meta">${count(changes.length, 'change')}, the first ${ago(Math.min(...changes.map((c) => c.created_at)))}. A session ends when the chat makes no change for an hour.</p>
+${problems.map((p) => `<p class="note" role="alert">${show(p)}</p>`).join('\n')}
+<ul class="list">${rows.join('\n')}</ul>
+${
+  applied > 0
+    ? `<p>Undoing puts the files back to how they were before ${applied === 1 ? 'this change' : `these ${applied} changes`}. A file that was edited since stays as it is, and you see which one.${open > 0 ? ` ${count(open, 'change')} that ${open === 1 ? 'waits' : 'wait'} for you ${open === 1 ? 'is' : 'are'} not touched.` : ''}</p>
+<form class="bar" method="post" action="/session/${session}/undo"><input type="hidden" name="token" value="${token}"><button class="main">Undo ${count(applied, 'change')}</button><a href="/history">Back to history</a></form>`
+    : '<p>Nothing here can be undone. <a href="/history">Back to history</a></p>'
+}`,
+  );
 }
 
 export function appsPage(apps: App[], waiting: number, token: string, address: string | undefined, isPhone: boolean, code?: string): string {
@@ -178,12 +296,37 @@ ${add}`,
   );
 }
 
-function hunkRows(hunk: DiffLine[]): string {
+/** Marks the changed words in lines that replace each other. */
+function changedWords(hunk: DiffLine[], deadline: number): Map<DiffLine, Part[]> {
+  const parts = new Map<DiffLine, Part[]>();
+  const runFrom = (start: number, kind: DiffLine['kind']) => {
+    let end = start;
+    while (hunk[end]?.kind === kind) end++;
+    return hunk.slice(start, end);
+  };
+  for (let i = 0; i < hunk.length; ) {
+    const removed = runFrom(i, '-');
+    const added = runFrom(i + removed.length, '+');
+    for (const [n, line] of removed.entries()) {
+      const other = added[n];
+      const words = other && Date.now() < deadline ? compareWords(line.text, other.text) : null;
+      if (words) parts.set(line, words.before).set(other!, words.after);
+    }
+    i += removed.length + added.length || 1;
+  }
+  return parts;
+}
+
+function hunkRows(hunk: DiffLine[], deadline: number): string {
+  const words = changedWords(hunk, deadline);
   return hunk
-    .map(({ kind, oldLine, newLine, text, noNewline }) => {
+    .map((line) => {
+      const { kind, oldLine, newLine, noNewline } = line;
+      const tag = kind === '-' ? 'del' : 'ins';
+      const text = words.get(line)?.map((p) => (p.changed ? `<${tag}>${show(p.text)}</${tag}>` : show(p.text))).join('') ?? show(line.text);
       const type = kind === '+' ? ' class="add"' : kind === '-' ? ' class="del"' : '';
       const end = noNewline ? ' <span class="mark">no line break at end</span>' : '';
-      return `<tr${type}><td class="no">${oldLine ?? ''}</td><td class="no">${newLine ?? ''}</td><td class="sign">${kind === '-' ? '−' : kind}</td><td class="code">${show(text)}${end}</td></tr>`;
+      return `<tr${type}><td class="no">${oldLine ?? ''}</td><td class="no">${newLine ?? ''}</td><td class="sign">${kind === '-' ? '−' : kind}</td><td class="code">${text}${end}</td></tr>`;
     })
     .join('');
 }
@@ -196,7 +339,7 @@ function fileSection(file: ChangeFile, deadline: number): { rank: number; entry:
   const gap = '<tbody class="gap"><tr><td colspan="4">unchanged lines not shown</td></tr></tbody>';
   const diff =
     hunks.length > 0
-      ? `<table class="diff"><thead class="sr"><tr><th>Old line</th><th>New line</th><th>Change</th><th>Text</th></tr></thead>${hunks.map((h) => `<tbody>${hunkRows(h)}</tbody>`).join(gap)}</table>`
+      ? `<table class="diff"><thead class="sr"><tr><th>Old line</th><th>New line</th><th>Change</th><th>Text</th></tr></thead>${hunks.map((h) => `<tbody>${hunkRows(h, deadline)}</tbody>`).join(gap)}</table>`
       : '<p class="empty">An empty file.</p>';
   return {
     rank: risks.length > 0 ? 2 : Number(canRun(file.path)),
@@ -213,6 +356,7 @@ export function changePage(
   files: ChangeFile[],
   form: { token: string; hash: string },
   waiting: ChangeSummary[],
+  sessions: Map<string, number>,
   problem?: string,
 ): string {
   const deadline = Date.now() + DIFF_MS;
@@ -228,19 +372,27 @@ export function changePage(
     : `<strong>${STATUS[change.status]}</strong>`;
 
   const button = (action: string, label: string, main = false) => `<button${main ? ' class="main"' : ''} formaction="/change/${change.id}/${action}">${label}</button>`;
+  // A text area, because Enter in a one-line field would press the first button, which approves.
+  const message = `<label class="message"><span class="sr">Message to the chat if you reject</span><textarea name="message" rows="1" maxlength="${MAX_MESSAGE}" placeholder="Message to the chat if you reject"></textarea></label>`;
   const buttons =
-    change.status === 'pending' ? button('approve', `Approve and write ${count(files.length, 'file')}`, true) + button('reject', 'Reject')
+    change.status === 'pending' ? button('approve', `Approve and write ${count(files.length, 'file')}`, true) + button('reject', 'Reject') + message
     : change.status === 'applied' ? button('undo', 'Undo this change')
     : interrupted ? button('undo', 'Finish putting files back', true) + button('giveup', 'Give up')
     : '';
   const next = waiting.find((c) => c.id !== change.id);
   const more = next && change.status !== 'pending' ? `<a href="/change/${next.id}">Review the next one (${waiting.filter((c) => c.id !== change.id).length} waiting)</a>` : '';
+  const others = change.status === 'applied' && sessions.get(change.session);
+  const together = others ? `<a href="/session/${change.session}">Undo ${others} changes of this session</a>` : '';
   const bar =
     buttons || more
-      ? `<form class="bar" method="post"><input type="hidden" name="token" value="${form.token}"><input type="hidden" name="hash" value="${form.hash}">${buttons}${more}</form>`
+      ? `<form class="bar stay" method="post"><input type="hidden" name="token" value="${form.token}"><input type="hidden" name="hash" value="${form.hash}">${buttons}${together}${more}</form>`
       : '';
-  const advice = change.status === 'conflicted' ? 'Ask the AI to read the file again and propose a new change.' : '';
-  const notes = [problem, [change.status === 'applied' ? '' : change.note, advice].filter(Boolean).join(' ')].filter((n): n is string => Boolean(n));
+  const advice =
+    change.status === 'conflicted' ? 'Ask the AI to read the file again and propose a new change.'
+    : change.status === 'rejected' && change.note ? 'The chat does not get this by itself. Tell it: “I rejected it, read my message.”'
+    : '';
+  const said = change.status === 'applied' ? '' : change.status === 'rejected' && change.note ? `You wrote: “${change.note}”` : change.note;
+  const notes = [problem, [said, advice].filter(Boolean).join(' ')].filter((n): n is string => Boolean(n));
   return page(
     'Change',
     change.status === 'pending' || interrupted ? 'waiting' : 'history',

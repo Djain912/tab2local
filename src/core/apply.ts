@@ -8,7 +8,7 @@ import { accessSync, closeSync, constants, existsSync, fchmodSync, fsyncSync, mk
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { audit } from './audit.ts';
-import { type ChangeFile, changeFiles, changeHash, type ChangeSummary, getChange, MAX_FILE_BYTES, moveStatus, type Status } from './changes.ts';
+import { type ChangeFile, changeFiles, changeHash, type ChangeSummary, getChange, listSession, MAX_FILE_BYTES, moveStatus, type Status } from './changes.ts';
 import { listFolders } from './folders.ts';
 import { fsError, PeekError, type Resolved, resolvePath, Unavailable } from './pathguard.ts';
 import { readBytes } from './read.ts';
@@ -289,6 +289,21 @@ export function undo(store: Store, id: string): ChangeSummary {
     rollBack(store, id, 'undoing', (left) => ['undone', left]);
     return getChange(store, id);
   });
+}
+
+/** Undoes all applied changes of a session, the last one first. One that cannot be undone is reported and does not stop the others. */
+export function undoSession(store: Store, session: string): { id: string; title: string; problem?: string }[] {
+  return listSession(store, session)
+    .filter((change) => change.status === 'applied')
+    .map(({ id, title }) => {
+      try {
+        const { status, note } = undo(store, id);
+        return { id, title, ...(status !== 'undone' && { problem: note }) };
+      } catch (error) {
+        if (!(error instanceof PeekError)) throw error;
+        return { id, title, problem: error.message };
+      }
+    });
 }
 
 /** Closes an interrupted change whose originals cannot be put back, for example because its folder is gone for good. */

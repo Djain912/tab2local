@@ -35,7 +35,9 @@ export function openStore(dir: string): Store {
       status     TEXT NOT NULL,
       note       TEXT NOT NULL DEFAULT '',
       created_at INTEGER NOT NULL,
-      closed_at  INTEGER
+      closed_at  INTEGER,
+      client     TEXT NOT NULL DEFAULT '',
+      session    TEXT NOT NULL DEFAULT ''
     ) STRICT;
     CREATE TABLE IF NOT EXISTS change_files (
       change_id TEXT NOT NULL REFERENCES changes (id) ON DELETE CASCADE,
@@ -49,6 +51,16 @@ export function openStore(dir: string): Store {
       made_dir  TEXT,
       PRIMARY KEY (change_id, n)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS runs (
+      id         TEXT PRIMARY KEY,
+      root       TEXT NOT NULL,
+      command    TEXT NOT NULL,
+      output     TEXT NOT NULL DEFAULT '',
+      exit_code  INTEGER,
+      started_at INTEGER NOT NULL,
+      ended_at   INTEGER,
+      pid        INTEGER NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS auth (
       model      TEXT NOT NULL,
       key        TEXT NOT NULL,
@@ -61,8 +73,10 @@ export function openStore(dir: string): Store {
     CREATE INDEX IF NOT EXISTS auth_by_age ON auth (model, expires_at, key);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
   `);
-  // Data folders of 0.2 lack it, and SQLite has no "add column if it is missing".
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('folders') WHERE name = 'auto'").get()) db.exec('ALTER TABLE folders ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
+  // Data folders of 0.2 lack these, and SQLite has no "add column if it is missing".
+  for (const [table, column, type] of [['folders', 'auto', 'INTEGER NOT NULL DEFAULT 0'], ['changes', 'client', "TEXT NOT NULL DEFAULT ''"], ['changes', 'session', "TEXT NOT NULL DEFAULT ''"]] as const) {
+    if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
   db.exec('COMMIT');
   return { dir, db };
 }

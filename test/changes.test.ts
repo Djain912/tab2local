@@ -3,7 +3,7 @@ import path from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { approve, undo } from '../src/core/apply.ts';
 import { changeFiles, changeHash, closePending, type FileProposal, getChange, listHistory, listWaiting, propose } from '../src/core/changes.ts';
-import { diffFiles } from '../src/core/diff.ts';
+import { compareWords, diffFiles } from '../src/core/diff.ts';
 import { shareFolder, unshareFolder } from '../src/core/folders.ts';
 import { canRun, mustAsk } from '../src/core/risks.ts';
 import { openStore, type Store } from '../src/core/store.ts';
@@ -280,4 +280,20 @@ test('diffs are complete and risks are named', () => {
   expect(risks('notes/.github/workflows/ci.yml', 'x')).toHaveLength(1);
   expect(risks('notes/a.md', '1\ufe0f\u20e3 \u2764\ufe0f\n'), 'emoji').toEqual([]);
   for (const c of ['\ufe0f', '\u180f', '\u202e', '\u200b', '\u2066', '\u00ad', '\u{e0041}', '\u3164', '\x1b']) expect(risks('notes/a.md', `a${c}b`), escape(c)).toHaveLength(1);
+});
+
+test('changed words are found, and every character is still there', () => {
+  const marked = (before: string, after: string) => {
+    const words = compareWords(before, after);
+    if (!words) return null;
+    expect([words.before, words.after].map((parts) => parts.map((p) => p.text).join(''))).toEqual([before, after]);
+    return [words.before, words.after].map((parts) => parts.map((p) => (p.changed ? `[${p.text}]` : p.text)).join(''));
+  };
+  expect(marked('const total = price * 2;', 'const total = price * count;')).toEqual(['const total = price * [2];', 'const total = price * [count];']);
+  expect(marked('  return a;', '    return a;')).toEqual(['[  ]return a;', '[    ]return a;']);
+  expect(marked('see \u26a0\ufe0f here', 'see \u2764\ufe0f here'), 'an emoji stays in one piece').toEqual(['see [\u26a0\ufe0f] here', 'see [\u2764\ufe0f] here']);
+  expect(marked('naïve cafe\u0301 ok', 'naïve cafe ok')).toEqual(['naïve [cafe\u0301] ok', 'naïve [cafe] ok']);
+  expect(marked('same', 'same')).toBeNull();
+  expect(marked('import x from "y";', '}')).toBeNull();
+  expect(marked('a '.repeat(1500), 'b '.repeat(1500))).toBeNull();
 });

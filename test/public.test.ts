@@ -167,7 +167,7 @@ describe('connecting', () => {
     const chat = client();
     await chat.connect(open());
     expect(chat.getProtocolEra()).toBe(mode === 'legacy' ? 'legacy' : 'modern');
-    expect((await chat.listTools()).tools).toHaveLength(7);
+    expect((await chat.listTools()).tools).toHaveLength(10);
     const read = await chat.callTool({ name: 'read_file', arguments: { path: 'notes/a.txt' } });
     expect((read.content as { text: string }[])[1]!.text).toBe('hello\n');
     expect((await chat.callTool({ name: 'read_file', arguments: { path: 'notes/.env' } })).isError).toBe(true);
@@ -210,7 +210,7 @@ describe('connecting', () => {
 
   test('an app that asks only to read cannot propose', async () => {
     const { access } = await connect({ scope: 'files:read' });
-    expect(await toolsOf(access)).toEqual(['list_folders', 'list_directory', 'search_files', 'read_file']);
+    expect(await toolsOf(access)).toEqual(['list_folders', 'project_map', 'list_directory', 'search_files', 'read_file', 'read_files', 'read_command_output']);
   });
 
   test('only known return addresses are accepted', async () => {

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { tempDir, write } from './helpers.ts';
 
 /** Set PEEKFILE_CLI to test a built or installed copy instead of the sources. */
-export const CLI = process.env.PEEKFILE_CLI ?? path.join(import.meta.dirname, '..', 'src', 'cli.ts');
+export const CLI = path.resolve(process.env.PEEKFILE_CLI ?? path.join(import.meta.dirname, '..', 'src', 'cli.ts'));
 
 /** A folder with sample files and an empty data folder, driven through the real command. */
 export function sandbox() {

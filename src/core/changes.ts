@@ -29,6 +29,10 @@ export interface ChangeSummary {
   note: string;
   created_at: number;
   closed_at: number | null;
+  /** Which app proposed it, as in the audit log. */
+  client: string;
+  /** The id of the first change of its session. Empty for changes of older versions. */
+  session: string;
   files: { path: string; is_new: boolean; added: number; removed: number }[];
 }
 
@@ -47,6 +51,8 @@ const MAX_DIFF_LINES = 20_000;
 const MAX_DIFF_CHARS = 2_000_000;
 export const EXPIRES_MS = 24 * 60 * 60 * 1000;
 const HISTORY_MS = 30 * EXPIRES_MS;
+/** Chats do not say which conversation a change is from. Changes of one app belong together until it pauses for this long. */
+const SESSION_PAUSE_MS = 60 * 60 * 1000;
 
 /** Applies edits that all refer to the text as it was read, so their order does not matter. */
 function applyEdits(text: string, edits: { old_text: string; new_text: string }[]): string {
@@ -100,7 +106,7 @@ function prepare(folders: Folder[], file: FileProposal, deadline: number) {
 }
 
 /** Stores a proposal. Nothing in a shared folder is touched. */
-export function propose(store: Store, title: string, proposals: FileProposal[]): ChangeSummary {
+export function propose(store: Store, title: string, proposals: FileProposal[], client = 'ai'): ChangeSummary {
   const folders = listFolders(store);
   const problems: string[] = [];
   const files: ReturnType<typeof prepare>[] = [];
@@ -128,7 +134,9 @@ export function propose(store: Store, title: string, proposals: FileProposal[]):
   transaction(store, () => {
     const { waiting } = store.db.prepare("SELECT count(*) AS waiting FROM changes WHERE status = 'pending'").get() as { waiting: number };
     if (waiting >= MAX_PENDING) throw new PeekError(`${waiting} changes are already waiting. Ask the user to review them, or discard some.`);
-    store.db.prepare("INSERT INTO changes (id, title, status, created_at) VALUES (?, ?, 'pending', ?)").run(id, title, Date.now());
+    const now = Date.now();
+    const last = store.db.prepare("SELECT session FROM changes WHERE client = ? AND session <> '' AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(client, now - SESSION_PAUSE_MS);
+    store.db.prepare("INSERT INTO changes (id, title, status, created_at, client, session) VALUES (?, ?, 'pending', ?, ?, ?)").run(id, title, now, client, (last?.session as string | undefined) ?? id);
     const insert = store.db.prepare('INSERT INTO change_files (change_id, n, path, root, old, new, added, removed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     files.forEach((f, n) => insert.run(id, n, f.path, f.root, f.old, f.next, f.added, f.removed));
   });
@@ -170,6 +178,18 @@ export function listHistory(store: Store, offset: number, limit: number): Change
   return withFiles(store, rows.all(limit, offset));
 }
 
+/** All changes of one session, the latest decision first, which is also the order in which they can be undone. */
+export function listSession(store: Store, session: string): ChangeSummary[] {
+  tidy(store);
+  return withFiles(store, store.db.prepare('SELECT * FROM changes WHERE session = ? ORDER BY closed_at IS NOT NULL, closed_at DESC, created_at DESC, rowid DESC').all(session));
+}
+
+/** How many changes each session has that can be undone, for those with more than one. */
+export function countSessions({ db }: Store): Map<string, number> {
+  const rows = db.prepare("SELECT session, count(*) AS n FROM changes WHERE status = 'applied' AND session <> '' GROUP BY session HAVING n > 1").all();
+  return new Map(rows.map((row) => [row.session as string, row.n as number]));
+}
+
 export function changeFiles({ db }: Store, id: string): ChangeFile[] {
   const buffer = (data: unknown) => (data === null ? null : Buffer.from(data as Uint8Array));
   return db
@@ -190,9 +210,9 @@ export function moveStatus({ db }: Store, id: string, from: Status, to: Status, 
   return result.changes === 1;
 }
 
-/** Closes a waiting change without touching any file. */
-export function closePending(store: Store, id: string, to: 'rejected' | 'discarded'): void {
-  if (!moveStatus(store, id, 'pending', to)) {
+/** Closes a waiting change without touching any file. `note` is what the user wrote to the chat about it. */
+export function closePending(store: Store, id: string, to: 'rejected' | 'discarded', note = ''): void {
+  if (!moveStatus(store, id, 'pending', to, note)) {
     throw new PeekError(`This change is no longer waiting: it is ${getChange(store, id).status}.`);
   }
   tidy(store);

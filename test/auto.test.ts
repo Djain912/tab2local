@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, test } from 'vitest';
 import { approve, recover, undo } from '../src/core/apply.ts';
 import { applyAutomatic, setAuto } from '../src/core/auto.ts';
-import { changeFiles, changeHash, getChange, propose } from '../src/core/changes.ts';
+import { changeFiles, changeHash, countSessions, getChange, propose } from '../src/core/changes.ts';
 import { listFolders, shareFolder, unshareFolder } from '../src/core/folders.ts';
 import { openStore, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
@@ -129,10 +129,13 @@ test('data from before this setting existed keeps its folders, with it off', () 
   mkdirSync(dir);
   const old = new DatabaseSync(path.join(dir, 'peekfile.db'));
   old.exec("CREATE TABLE folders (alias TEXT PRIMARY KEY, path TEXT NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('read', 'propose'))) STRICT; INSERT INTO folders VALUES ('shop', 'C:\\shop', 'propose')");
+  old.exec("CREATE TABLE changes (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, closed_at INTEGER) STRICT; INSERT INTO changes VALUES ('0123456789ab', 'Old', 'applied', '', unixepoch() * 1000, unixepoch() * 1000)");
   old.close();
   for (const time of ['first', 'second']) {
     const opened = openStore(dir);
     expect(listFolders(opened), time).toEqual([{ alias: 'shop', path: 'C:\\shop', mode: 'propose', auto: 0 }]);
+    expect(getChange(opened, '0123456789ab'), time).toMatchObject({ status: 'applied', session: '' });
+    expect(countSessions(opened).size).toBe(0);
     opened.db.close();
   }
 });

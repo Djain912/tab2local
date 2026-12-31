@@ -36,6 +36,12 @@ test('propose in one process, approve in another, undo from the terminal', async
     expect(readFileSync(path.join(root, 'new', 'idea.md'), 'utf8')).toBe('idea\n');
     const status = await client.callTool({ name: 'get_change', arguments: { change_id } });
     expect((status.content as { text: string }[])[0]!.text).toContain('"status":"applied"');
+
+    const second = JSON.parse(((await client.callTool({ name: 'propose_changes', arguments: { title: 'Again', files: [{ path: 'notes/b.md', base_sha256: null, content: 'b\n' }] } })).content as { text: string }[])[0]!.text).change_id;
+    const form = new URLSearchParams({ token: body.get('token')!, message: 'Put it in idea.md' });
+    await fetch(`${origin}/change/${second}/reject`, { method: 'POST', body: form, headers: { cookie, origin }, redirect: 'manual' });
+    const answer = await client.callTool({ name: 'get_change', arguments: { change_id: second } });
+    expect(JSON.parse((answer.content as { text: string }[])[0]!.text)).toMatchObject({ status: 'rejected', message_from_user: 'Put it in idea.md', explanation: expect.stringContaining('Do what the message says') });
     await client.close();
 
     expect(cli('review', '--no-open').stdout, 'a second start reuses the running page').toMatch(/already running[\s\S]*127\.0\.0\.1:18766/);

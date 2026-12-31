@@ -1,4 +1,4 @@
-import { structuredPatch } from 'diff';
+import { diffArrays, structuredPatch } from 'diff';
 import { decodeText } from './text.ts';
 
 export interface DiffLine {
@@ -48,6 +48,29 @@ export function diffFiles(old: Uint8Array | null, next: Uint8Array, timeout = DI
     }
     return lines;
   });
+}
+
+export interface Part {
+  text: string;
+  changed: boolean;
+}
+
+/** A word, a gap or one other character, each together with the marks that belong to it. */
+const words = (line: string) => line.match(/[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*|\s+|.\p{M}*/gsu) ?? [];
+
+/** Shows which words differ between two versions of a line. Null when they have too little in common for that to help. */
+export function compareWords(before: string, after: string): { before: Part[]; after: Part[] } | null {
+  if (before === after || before.length > 2000 || after.length > 2000) return null;
+  const changes = diffArrays(words(before), words(after), { maxEditLength: 200 });
+  if (!changes) return null;
+  const parts = changes.map((c) => ({ text: c.value.join(''), added: c.added, removed: c.removed }));
+  const letters = (text: string) => text.replace(/\s/g, '').length;
+  const same = parts.reduce((sum, p) => sum + (p.added || p.removed ? 0 : letters(p.text)), 0);
+  if (same < Math.max(letters(before), letters(after)) * 0.3) return null;
+  return {
+    before: parts.filter((p) => !p.added).map((p) => ({ text: p.text, changed: p.removed })),
+    after: parts.filter((p) => !p.removed).map((p) => ({ text: p.text, changed: p.added })),
+  };
 }
 
 export function countLines(hunks: DiffLine[][]) {

@@ -44,7 +44,7 @@
         <p class="address">claude.ai</p>
         <p class="you">The cart total in my shop project is wrong. Find the bug and fix it.</p>
         <ul class="calls">
-          <li>search_files <span>shop “total”</span></li>
+          <li>project_map <span>shop</span></li>
           <li>read_file <span>shop/src/cart.ts</span></li>
           <li>propose_changes <span>1 file</span></li>
         </ul>
@@ -148,7 +148,7 @@
     <div class="facts">
       <div><h3>When you keep the same models</h3><p>Your agent has a plan of its own, as GitHub Copilot does. It does not use up your Claude or ChatGPT plan, so that chat can go on with the same models.</p></div>
       <div><h3>When you need another chat</h3><p>Claude counts Claude Code and its chat together, and ChatGPT can count Codex and most chat use together. If that shared limit is full, connect a chat from another company.</p></div>
-      <div><h3>What a web chat does not do</h3><p>It reads your files and proposes changes. It does not run commands or tests, so that part stays with you.</p></div>
+      <div><h3>What a web chat does not do</h3><p>It never runs commands. You run the tests with <code>peekfile run npm test</code>. The chat can read the result and propose the next fix.</p></div>
     </div>
   </div>
 </section>
@@ -159,8 +159,8 @@
       <ol class="steps">
         <li><h3>Share your project</h3><p>Pick the folder on your computer. The chat can only read it, unless you also allow proposals.</p></li>
         <li><h3>Connect your web chat</h3><p>Add the address from PeekFile as a custom connector, then type the pairing code from your computer.</p></li>
-        <li><h3>Ask in the chat</h3><p>The AI searches the project, reads the files it needs and proposes a change.</p></li>
-        <li><h3>Approve the change</h3><p>You see every changed line on a private page. Approving writes exactly that, and you can undo it. A folder can also apply changes automatically, if you want that.</p></li>
+        <li><h3>Ask in the chat</h3><p>The AI gets a map of the whole project, opens the files it needs, several at once, and proposes a change.</p></li>
+        <li><h3>Approve the change</h3><p>You see every changed line on a private page. Approving writes exactly that, and you can undo it. If you reject it, you can write what to do instead. A folder can also apply changes automatically, if you want that.</p></li>
       </ol>
     <figure>
       <picture>
@@ -177,12 +177,15 @@
     <h2>You decide what gets written</h2>
     <div class="access">
       <div>
-        <h3>It can use seven MCP tools</h3>
+        <h3>It can use ten MCP tools</h3>
         <ul class="tools">
           <li>See which folders you share <code>list_folders</code></li>
+          <li>Get a map of the whole project <code>project_map</code></li>
           <li>Look inside a folder <code>list_directory</code></li>
           <li>Search file names and text <code>search_files</code></li>
           <li>Read a file <code>read_file</code></li>
+          <li>Read several files at once <code>read_files</code></li>
+          <li>Read the output of a command you ran for it <code>read_command_output</code></li>
           <li>Propose a change, if you allow it <code>propose_changes</code></li>
           <li>Ask what became of its change <code>get_change</code></li>
           <li>Withdraw a change that waits <code>discard_change</code></li>
@@ -192,7 +195,7 @@
         <h3>It cannot</h3>
         <ul class="no">
           <li>Delete files or run commands</li>
-          <li>Approve its own change, or turn on automatic approval</li>
+          <li>Approve its own change, share a folder, or turn on automatic approval</li>
           <li>Leave a shared folder, not even through a link</li>
           <li>Open files that look like keys or passwords, such as .env</li>
         </ul>
@@ -203,7 +206,7 @@
       <div><h3>Automatic approval is off until you want it</h3><p>You can turn it on for one folder, on your own computer. Hidden characters, anything that looks like a key, and known files that make other tools run code still wait for you.</p></div>
       <div><h3>The review page stays private</h3><p>It runs on your computer. The part that chat websites reach cannot open it, and does not contain the code that writes files.</p></div>
       <div><h3>A code for every connection</h3><p>A chat website connects only with a pairing code from your computer. A code works once, for two minutes.</p></div>
-      <div><h3>Undo that keeps your work</h3><p>It brings the old version back only while the file is still as you approved it, so it never overwrites later edits.</p></div>
+      <div><h3>Undo that keeps your work</h3><p>It brings the old version back only while the file is still as you approved it, so it never overwrites later edits. One button undoes a whole session.</p></div>
       <div><h3>What it does not protect you from</h3>
       <ul>
         <li>Everything the AI reads is sent to its provider. Share narrow folders.</li>
@@ -252,11 +255,12 @@
     <div>
       <details><summary>What is MCP?</summary><p>The Model Context Protocol is an open standard that lets an AI chat use tools outside the chat. PeekFile is such a server: it gives your web chat the tools to search and read your project and to propose changes to it.</p></details>
       <details><summary>Do my files go to a PeekFile server?</summary><p>There is none. PeekFile runs on your computer. What the AI reads goes to the company behind that AI, as with anything you type into its chat.</p></details>
+      <details><summary>Can it read a large project?</summary><p>Yes, in parts. The chat gets a list of the files with the names of the functions in them, and then opens what it needs. How much it can keep in mind depends on the chat and its model.</p></details>
       <details><summary>What if I edit a file while a change waits?</summary><p>The change becomes a conflict and nothing is written. Ask the AI to read the file again and propose a new one.</p></details>
       <details><summary>Does my computer have to be on?</summary><p>Yes. A chat can reach your files only while PeekFile runs. Stop it and the connection is gone.</p></details>
       <details><summary>Do I need Tailscale?</summary><p>Only for chat websites, because they reach your computer over the internet. Requests stay encrypted until they arrive on your computer. You can also use your own server and domain.</p></details>
       <details><summary>Which systems does it run on?</summary><p>It was tested on Windows 11 with Node.js 24. It is written for macOS and Linux too, but was not tried there yet.</p></details>
-      <details><summary>Has anyone checked the security?</summary><p>Three reviews by separate AI agents attacked the running program. The problems they found were fixed, except two that are documented as known limits. No person outside the project has reviewed it yet.</p></details>
+      <details><summary>Has anyone checked the security?</summary><p>Three reviews by separate AI agents attacked the running program. The problems they found were fixed, except two that are documented as known limits. The newest features were tested, but not reviewed yet. No person outside the project has reviewed it yet.</p></details>
       <details><summary>What does it cost?</summary><p>Nothing. PeekFile is free under the Apache 2.0 license.</p></details>
     </div>
   </div>
@@ -276,7 +280,7 @@ npm install -g .</pre></div>
       </li>
       <li>
         <h3>Share your project</h3>
-        <p>Leave out <code>--propose</code> if the AI should only read.</p>
+        <p>Leave out <code>--propose</code> if the AI should only read. You can also pick the folder on the review page.</p>
         <div class="code"><pre>peekfile share "C:\Users\me\Projects\shop" --propose</pre></div>
       </li>
       <li>

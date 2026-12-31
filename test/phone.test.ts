@@ -159,13 +159,21 @@ describe('the link in the chat', () => {
   });
 });
 
-test('automatic approval can be turned off from the phone, but not on', async () => {
+test('the phone can take rights away from the AI, but not give any', async () => {
   const cookie = cookieOf(await signIn());
   const token = /name="token" value="([^"]+)"/.exec((await ask('/folder/notes', undefined, { cookie })).body)![1]!;
-  expect((await ask('/folder/notes', undefined, { cookie })).body).toMatch(/value="on" disabled/);
-  expect((await ask('/folder/notes/auto', { auto: 'on', token }, { cookie })).status).toBe(403);
+  expect((await ask('/folder/notes', undefined, { cookie })).body).toMatch(/value="auto" disabled/);
+  expect((await ask('/folder/notes/access', { access: 'auto', token }, { cookie })).status).toBe(403);
   expect(listFolders(store)[0]!.auto).toBe(0);
   setAuto(store, 'notes', true);
-  expect((await ask('/folder/notes/auto', { auto: 'off', token }, { cookie })).status).toBe(303);
+  expect((await ask('/folder/notes/access', { access: 'ask', token }, { cookie })).status).toBe(303);
   expect(listFolders(store)[0]!.auto).toBe(0);
+  expect((await ask('/folder/notes/access', { access: 'read', token }, { cookie })).status).toBe(303);
+  expect((await ask('/folder/notes/access', { access: 'ask', token }, { cookie })).status).toBe(403);
+  expect(listFolders(store)[0]!.mode).toBe('read');
+  expect((await ask('/', undefined, { cookie })).body).not.toContain('/share');
+  expect((await ask('/share', undefined, { cookie })).status).toBe(403);
+  expect((await ask('/share/add', { path: root, access: 'ask', token }, { cookie })).status).toBe(403);
+  expect((await ask('/folder/notes/unshare', { token }, { cookie })).status).toBe(303);
+  expect(listFolders(store)).toEqual([]);
 });

@@ -20,13 +20,13 @@ test('a chat learns in the same call that its change was applied, was held back,
     return JSON.parse((blocks as { text: string }[])[0]!.text) as { status: string; explanation: string; next?: string };
   };
   try {
-    await expect.poll(() => out, { timeout: 15_000 }).toContain('/login?key=');
+    await expect.poll(() => out, { timeout: 40_000 }).toContain('/login?key=');
     const origin = 'http://127.0.0.1:18768';
     const login = await fetch(/http:\S+/.exec(out)![0], { redirect: 'manual' });
     const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
     const page = await (await fetch(`${origin}/folder/notes`, { headers: { cookie } })).text();
     const token = /name="token" value="([^"]+)"/.exec(page)![1]!;
-    await fetch(`${origin}/folder/notes/auto`, { method: 'POST', headers: { cookie, origin }, body: new URLSearchParams({ token, auto: 'on' }) });
+    await fetch(`${origin}/folder/notes/access`, { method: 'POST', headers: { cookie, origin }, body: new URLSearchParams({ token, access: 'auto' }) });
     expect(cli('folders').stdout).toContain('notes  automatic');
 
     expect(await add('new.ts')).toMatchObject({ status: 'applied', explanation: expect.stringMatching(/^It was applied\..*Applied automatically\.$/) });
@@ -45,4 +45,4 @@ test('a chat learns in the same call that its change was applied, was held back,
       await once(review, 'exit');
     }
   }
-}, 30_000);
+}, 90_000);

@@ -3,9 +3,10 @@
 Local MCP file bridge. The AI reads and proposes; only the user applies, or the review process in a folder where the user turned on automatic approval. See PLAN.md, and docs/DECISIONS.md for where the code differs from it.
 
 ## Rules that never bend
-- src/mcp and src/http/public must not import src/core/apply or src/core/auto. A test enforces this.
-- Every file access goes through core/pathguard.
-- No tool that runs commands, deletes files or makes network requests.
+- src/mcp and src/http/public must not import src/core/apply, src/core/auto or src/core/pick. A test enforces this.
+- Every file access goes through core/pathguard, except the folder names that core/pick lists for the user.
+- No tool that runs commands, deletes files or makes network requests. `peekfile run` is started by the user, never by the AI.
+- The phone can take rights away from the AI, never give any.
 - Review routes are never served by the public listener.
 - Escape all file content in HTML. No JavaScript in review pages.
 - Never log file content, tokens, keys or pairing codes.

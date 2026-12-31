@@ -19,7 +19,7 @@ function reach(file: string, seen = new Set<string>()): Set<string> {
 test('nothing that talks to the AI can reach the code that writes files', () => {
   const fromAi = reach('mcp/server.ts');
   expect([...fromAi]).toContain('core/changes.ts');
-  for (const file of ['core/apply.ts', 'core/auto.ts']) expect([...fromAi]).not.toContain(file);
+  for (const file of ['core/apply.ts', 'core/auto.ts', 'core/pick.ts']) expect([...fromAi]).not.toContain(file);
   // The same walk does find it from the review page, so the check above means something.
   expect([...reach('http/review.ts')]).toContain('core/apply.ts');
 });
@@ -27,7 +27,7 @@ test('nothing that talks to the AI can reach the code that writes files', () => 
 test('the public listener can reach neither the code that writes files nor the review page', () => {
   const fromInternet = [...reach('http/public.ts')];
   expect(fromInternet).toEqual(expect.arrayContaining(['mcp/server.ts', 'auth/provider.ts']));
-  for (const file of ['core/apply.ts', 'core/auto.ts', 'http/review.ts']) expect(fromInternet).not.toContain(file);
+  for (const file of ['core/apply.ts', 'core/auto.ts', 'core/pick.ts', 'http/review.ts']) expect(fromInternet).not.toContain(file);
   for (const file of fromInternet) expect(read(file), file).not.toMatch(/node:child_process|(?<!\.)\bfetch\(/);
 });
 

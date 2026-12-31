@@ -6,6 +6,7 @@ import { approve } from './apply.ts';
 import { audit } from './audit.ts';
 import { changeFiles, changeHash, getChange } from './changes.ts';
 import { diffFiles } from './diff.ts';
+import type { Access } from './folders.ts';
 import { PeekError } from './pathguard.ts';
 import { mustAsk } from './risks.ts';
 import { type Store, transaction } from './store.ts';
@@ -27,6 +28,15 @@ export function setAuto(store: Store, alias: string, on: boolean): void {
     const { changes } = store.db.prepare("UPDATE folders SET auto = ? WHERE alias = ? AND mode = 'propose'").run(Number(on), alias);
     if (changes === 0) throw new PeekError(`"${alias}" is not shared, or it is read-only.`);
   });
+}
+
+/** What a chat may do in a shared folder. */
+export function setAccess(store: Store, alias: string, access: Access): void {
+  if (access === 'read') store.db.prepare("UPDATE folders SET mode = 'read', auto = 0 WHERE alias = ?").run(alias);
+  else {
+    store.db.prepare("UPDATE folders SET mode = 'propose' WHERE alias = ?").run(alias);
+    setAuto(store, alias, access === 'auto');
+  }
 }
 
 /** Tries the oldest new change, once. Only one, so that the review page can answer in between, also to turn this off. A note says why one was left for the user, and a change with a note is not tried again. */

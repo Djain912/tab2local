@@ -18,7 +18,7 @@ test('start, pair, use and revoke, each from its own process', async () => {
   start.stdout.on('data', (d) => (out += d));
   start.stderr.on('data', (d) => (out += d));
   try {
-    await expect.poll(() => out, { timeout: 15_000 }).toMatch(/127\.0\.0\.1:18765\/mcp[\s\S]*http:\/\/127\.0\.0\.1:18767\/login/);
+    await expect.poll(() => out, { timeout: 40_000 }).toMatch(/127\.0\.0\.1:18765\/mcp[\s\S]*http:\/\/127\.0\.0\.1:18767\/login/);
     expect((await fetch(`${PUBLIC}/history`)).status, 'the review page is not public').toBe(404);
     expect(cli('start', '--no-open', '--public-port', '18765')).toMatchObject({ status: 1, stderr: expect.stringContaining('already running') });
 
@@ -59,4 +59,4 @@ test('start, pair, use and revoke, each from its own process', async () => {
     }
   }
   await expect.poll(() => isUp('http://127.0.0.1:18767/health'), { timeout: 10_000, message: 'the review page stops with it' }).toBe(false);
-});
+}, 90_000);

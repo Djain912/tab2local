@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
@@ -25,12 +26,12 @@ describe.each(['legacy', 'auto'] as const)('the AI side over stdio, %s protocol'
     return { error: result.isError === true, text, json: () => JSON.parse(text[0]!) };
   };
 
-  test('offers exactly the seven tools, with honest hints', async () => {
+  test('offers exactly the ten tools, with honest hints', async () => {
     expect(client.getProtocolEra()).toBe(mode === 'legacy' ? 'legacy' : 'modern');
     const { tools } = await client.listTools();
     expect(tools.map((t) => [t.name, t.annotations?.readOnlyHint])).toEqual([
-      ['list_folders', true], ['list_directory', true], ['search_files', true], ['read_file', true],
-      ['propose_changes', false], ['get_change', true], ['discard_change', false],
+      ['list_folders', true], ['project_map', true], ['list_directory', true], ['search_files', true], ['read_file', true],
+      ['read_files', true], ['read_command_output', true], ['propose_changes', false], ['get_change', true], ['discard_change', false],
     ]);
     for (const t of tools) expect(t.annotations).toMatchObject({ destructiveHint: false, openWorldHint: false });
   });
@@ -46,6 +47,22 @@ describe.each(['legacy', 'auto'] as const)('the AI side over stdio, %s protocol'
     expect((await call('get_change', { change_id })).json().status).toBe('pending');
     expect((await call('discard_change', { change_id })).json().status).toBe('discarded');
     expect(await call('discard_change', { change_id })).toMatchObject({ error: true, text: [expect.stringContaining('no longer waiting')] });
+  });
+
+  test('sees the whole project, opens several files, and reads what the user ran', async () => {
+    const map = await call('project_map', { folder: 'notes' });
+    expect(map.text.join('\n')).toContain('todo.md');
+    expect(map.text.join('\n')).not.toMatch(/\.env\b/);
+    const files = await call('read_files', { paths: ['notes/todo.md', 'notes/.env', 'notes/build.sh'] });
+    expect(files.text.join('\n')).toMatch(/- milk[\s\S]*echo ok/);
+    expect(files.text.join('\n')).toContain('.env');
+    expect(files.text.join('\n')).not.toContain('KEY=1');
+
+    const ran = spawnSync(process.execPath, [CLI, 'run', 'node -e "console.log(6*7);process.exit(3)"'], { cwd: root, env, encoding: 'utf8' });
+    expect(ran, ran.stderr).toMatchObject({ status: 3, stdout: expect.stringContaining('42') });
+    const output = (await call('read_command_output', {})).text.join('\n');
+    expect(output).toContain('42');
+    expect(output).toMatch(/exit_code"?:\s*3/);
   });
 
   test('a file that tells the AI to leak and rewrite gets nowhere', async () => {

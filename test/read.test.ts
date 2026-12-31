@@ -2,7 +2,8 @@ import { mkdirSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
 import type { Folder } from '../src/core/pathguard.ts';
-import { listDirectory, MAX_RESULT_CHARS, readFile } from '../src/core/read.ts';
+import { projectMap } from '../src/core/map.ts';
+import { listDirectory, MAX_RESULT_CHARS, readFile, readFiles } from '../src/core/read.ts';
 import { searchFiles } from '../src/core/search.ts';
 import { decodeText, encodeText, sha256 } from '../src/core/text.ts';
 import { tempDir, write } from './helpers.ts';
@@ -122,4 +123,61 @@ test('resumes a search exactly where it stopped', async () => {
     expect(new Set(seen).size).toBe(901);
   }
   await expect(searchFiles(folders, { folder: 'notes', query: 'x', by: 'name', cursor: 'bm9wZQ' })).rejects.toThrow('cursor');
+});
+
+test('a map shows files with their names, and leaves out what is protected, linked or ignored', async () => {
+  write(root, {
+    'app/src/cart.ts': "import x from 'x';\nexport const TAX = 0.2;\nexport async function total() {\n  const inner = 1;\n}\nclass Cart {}\nexport default function () {}\ntype Line = { a: 1 };\nexport const { a, b } = x;\n",
+    'app/src/tool.py': 'import os\n\nclass Tool:\n    def method(self):\n        pass\n\nasync def main():\n    def nested(): pass\n',
+    'app/logo.png': Buffer.alloc(3000), 'app/README.md': '# Shop\n', 'app/leaked.js': '-----BEGIN PRIVATE KEY-----\nfunction leak() {}\n', 'app/.env': 'KEY=1',
+    'app/.gitignore': '# built\ndist/\n/src/gen\n*.log\n!keep\n', 'app/dist/out.js': 'function built() {}', 'app/src/gen/a.ts': 'function generated() {}', 'app/src/dist/b.js': '', 'app/node_modules/x/i.js': '',
+  });
+  symlinkSync(path.join(root, 'sub'), path.join(root, 'app', 'link'), 'junction');
+  const { info, text } = await projectMap(folders, 'notes/app');
+  expect(text).toBe(`notes/app/
+  .gitignore 35 B
+  README.md 7 B
+  leaked.js cannot be read
+  logo.png 3 KB
+notes/app/dist/ not opened: .gitignore leaves it out
+notes/app/src/
+  cart.ts 9 lines: TAX, total, Cart, Line
+  tool.py 8 lines: Tool, main
+notes/app/src/dist/ not opened: .gitignore leaves it out
+notes/app/src/gen/ not opened: .gitignore leaves it out
+`);
+  expect(info).toEqual({ path: 'notes/app', files: 6 });
+  await expect(projectMap(folders, 'notes/a.txt')).rejects.toThrow('not a folder');
+  await expect(projectMap(folders, 'notes/../x')).rejects.toThrow('not allowed');
+});
+
+test('a map of a large project keeps the first levels and says where to go on', async () => {
+  const big = Object.fromEntries(Array.from({ length: 2400 }, (_, i) => [`big/part${i % 4}/deep/quite-a-long-name-for-a-source-file-${i}.ts`, `export function f${i}() {}\n`]));
+  write(root, { ...big, 'big/index.ts': 'export const start = 1;\n' });
+  const { info, text } = await projectMap(folders, 'notes/big');
+  expect(text.length).toBeLessThan(95_000);
+  expect(text).toContain('  index.ts 1 lines: start\n');
+  expect(text.match(/not opened: 600 files/g)?.length).toBeGreaterThan(0);
+  expect(info).toMatchObject({ files: 2401, note: expect.stringContaining('Call project_map with one of them') });
+  const inside = await projectMap(folders, 'notes/big/part3/deep');
+  expect(inside.text.match(/lines: f\d+/g)).toHaveLength(600);
+  // Out of time at once: it still answers, and does not claim to know everything.
+  const hurried = await projectMap(folders, 'notes/big', -1);
+  expect(hurried.info.files).toBe('more than 1');
+  expect(hurried.text).toContain('notes/big/part0/ not opened: not counted');
+});
+
+test('reads several files at once, and one that fails or does not fit does not stop the others', () => {
+  write(root, { 'm/a.txt': 'a\n', 'm/b.txt': 'b\r\n', 'm/big1.txt': 'x'.repeat(60_000), 'm/big2.txt': 'y\n'.repeat(30_000), 'm/huge.txt': 'z\n'.repeat(60_000) });
+  const read = (...names: string[]) => readFiles(folders, names.map((n) => `notes/${n}`));
+  expect(read('m/a.txt', '.env', 'm/none.txt', 'm/b.txt', 'm/a.txt')).toMatchObject([
+    { path: 'notes/m/a.txt', sha256: sha256('a\n'), total_lines: 1 }, 'a\n',
+    { path: 'notes/.env', error: expect.stringContaining('protected') },
+    { path: 'notes/m/none.txt', error: expect.stringContaining('does not exist') },
+    { path: 'notes/m/b.txt', line_ends: 'crlf' }, 'b\n',
+  ]);
+  const full = read('m/big1.txt', 'm/big2.txt', 'm/a.txt');
+  expect(full.at(-1)).toMatchObject({ not_read: ['notes/m/big2.txt'] });
+  expect(full).toHaveLength(5);
+  expect(read('m/huge.txt', 'm/a.txt')[0], 'a file larger than one answer comes in parts').toMatchObject({ next_start_line: expect.any(Number) });
 });

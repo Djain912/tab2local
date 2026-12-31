@@ -4,6 +4,21 @@ import path from 'node:path';
 import { badName, type Folder, isInside, PeekError } from './pathguard.ts';
 import type { Store } from './store.ts';
 
+/** A folder of this computer that the user looks at, to share it. */
+export interface Place {
+  at: string;
+  parent: string | null;
+  /** Folders right inside, without hidden ones and links. */
+  folders: { name: string; path: string }[];
+}
+
+export type Access = 'read' | 'ask' | 'auto';
+
+/** From least to most, so that a device which may only take rights away can be held to that. */
+export const ACCESS: Access[] = ['read', 'ask', 'auto'];
+
+export const accessOf = (folder: Folder): Access => (folder.mode === 'read' ? 'read' : folder.auto ? 'auto' : 'ask');
+
 export function listFolders({ db }: Store): Folder[] {
   return db.prepare('SELECT alias, path, mode, auto FROM folders ORDER BY alias').all() as unknown as Folder[];
 }
@@ -16,8 +31,8 @@ function realOrNull(dir: string | undefined): string | null {
   }
 }
 
-/** Shares a folder, or changes the mode of one that is already shared. Messages here go to the user, so they may hold paths. */
-export function shareFolder(store: Store, input: string, alias: string | undefined, mode: Folder['mode']): Folder {
+/** The real path of a folder that may be shared, or an error that says why not. Messages here go to the user, so they may hold paths. */
+export function checkFolder(store: Store, input: string): string {
   const real = realOrNull(path.resolve(input));
   if (!real) throw new PeekError(`There is no folder at ${path.resolve(input)}.`);
   if (!statSync(real).isDirectory()) throw new PeekError(`${real} is a file. Share the folder that holds it.`);
@@ -37,7 +52,12 @@ export function shareFolder(store: Store, input: string, alias: string | undefin
   if (real.split(path.sep).some((part) => /^\.(ssh|aws|azure|gnupg|git|kube|docker)$/i.test(part))) {
     throw new PeekError(`${real} is where keys or repository internals are kept, so it cannot be shared.`);
   }
+  return real;
+}
 
+/** Shares a folder, or changes the mode of one that is already shared. */
+export function shareFolder(store: Store, input: string, alias: string | undefined, mode: Folder['mode']): Folder {
+  const real = checkFolder(store, input);
   const folders = listFolders(store);
   const same = folders.find((f) => f.path.toLowerCase() === real.toLowerCase());
   const name = (alias ?? same?.alias ?? path.basename(real).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[-_]+|-+$/g, '').slice(0, 32)).toLowerCase();
@@ -55,6 +75,8 @@ export function shareFolder(store: Store, input: string, alias: string | undefin
 }
 
 export function unshareFolder({ db }: Store, alias: string): void {
+  // What commands printed there was kept for the chats, and none can read it any more.
+  db.prepare('DELETE FROM runs WHERE root = (SELECT path FROM folders WHERE alias = ?)').run(alias.toLowerCase());
   if (db.prepare('DELETE FROM folders WHERE alias = ?').run(alias.toLowerCase()).changes === 0) {
     throw new PeekError(`No shared folder is called "${alias}". Run "peekfile folders" to see them.`);
   }
