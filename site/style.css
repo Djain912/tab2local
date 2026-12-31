@@ -56,6 +56,11 @@ code, pre { font-family: var(--mono); font-size: .875rem; }
 .pane h2 { margin-bottom: 1.5rem; color: var(--soft); font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
 .chat p { margin-top: 1rem; color: var(--ink); }
 .chat .you { margin: 0 0 1.25rem; padding: .75rem 1rem; border-radius: 6px; background: var(--bubble); }
+.address { overflow: hidden; margin: 0 0 1.25rem; padding: .3125rem .75rem; border: 1px solid var(--line); border-radius: 4px; color: var(--soft); font: .8125rem/1.6 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.chat .address { margin-top: 0; color: var(--soft); }
+.tree { margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); color: var(--soft); font: .8125rem/1.9 var(--mono); }
+.tree ul { padding-left: 1.25rem; }
+.tree .open { color: var(--ink); }
 .calls { padding-left: 1rem; border-left: 1px solid var(--line); color: var(--soft); font: .8125rem/1.9 var(--mono); }
 .calls span { color: var(--ink); }
 .review { margin-block: -1.25rem; padding-block: 2.5rem; border-radius: 6px; }
@@ -65,6 +70,7 @@ code, pre { font-family: var(--mono); font-size: .875rem; }
 .diff, .lines { font: .8125rem/1.9 var(--mono); }
 .diff { margin-bottom: 1.5rem; padding-block: .375rem; border: 1px solid var(--line); border-radius: 4px; }
 .diff li { padding-inline: .75rem; }
+.diff li, .lines li { overflow: hidden; white-space: pre; }
 .diff i { font-style: normal; }
 .diff .add { background: var(--add); }
 .diff .add i { color: var(--add-ink); }
@@ -110,6 +116,8 @@ figcaption { margin-top: .75rem; color: var(--soft); font-size: .9375rem; }
 .access > div + div { border-left: 1px solid var(--line); }
 .access li { position: relative; margin-top: .875rem; padding-left: 1.75rem; }
 .access li::before { content: ""; position: absolute; left: .125rem; top: .4em; width: .8rem; height: .4rem; border: solid var(--ink); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.tools li { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 1rem; }
+.tools code { color: var(--soft); font-size: .8125rem; line-height: 1.6875rem; }
 .access .no li::before { top: .72em; width: .9rem; height: 0; border-width: 0 0 2px; transform: none; }
 .facts { margin-top: clamp(2.5rem, 5vw, 4rem); border-bottom: 1px solid var(--line); }
 .facts > div { display: grid; grid-template-columns: 1fr 1fr; row-gap: .5rem; padding-block: 1.5rem; border-top: 1px solid var(--line); }
@@ -152,11 +160,16 @@ footer { border-top: 1px solid var(--line); }
 footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 3rem; padding-block: 2.5rem; }
 footer p { font-size: .9375rem; }
 
+@media (min-width: 64.01rem) {
+  .pane:not(.file) h2 { display: flex; align-items: center; gap: 1rem; margin-right: -1.5rem; }
+  .pane:not(.file) h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--ink), transparent) no-repeat -4rem 0 / 4rem 1px var(--line); }
+}
 @media (max-width: 64rem) {
   .demo { grid-template-columns: 1fr; }
   .review { margin: 0 -1px; }
   .split, .relay .wrap { grid-template-columns: minmax(0, 1fr); }
   .steps { grid-template-columns: 1fr 1fr; }
+  .tools code { flex-basis: 100%; }
   .chats { grid-template-columns: 1fr; }
   .chats li { display: grid; grid-template-columns: 2.5rem 1fr auto; align-items: center; gap: 1rem; padding-block: 1.125rem; }
   .chats li + li { border-left: 0; border-top: 1px solid var(--line); }
@@ -187,6 +200,8 @@ footer p { font-size: .9375rem; }
 @keyframes draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
 @keyframes type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes open { from { clip-path: inset(50% round 7rem 0); } to { clip-path: inset(0 round 6px); } }
+@keyframes touch { from { background: var(--ink); color: var(--bg); } }
+@keyframes signal { from { background-position: -4rem 0; } to { background-position: calc(100% + 4rem) 0; } }
 @keyframes invite { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink) 45%, transparent); } to { box-shadow: 0 0 0 1rem transparent; } }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -205,14 +220,19 @@ footer p { font-size: .9375rem; }
 
   .staged .you { animation: appear .5s var(--out) .1s backwards; }
   .staged .calls li { animation: type .5s steps(24) .7s backwards; }
-  .staged .calls li + li { animation-delay: 1.25s; }
-  .staged .review { animation: open .9s var(--out) 1.8s backwards; }
-  .staged .diff li { animation: type .35s linear 2.2s backwards; }
-  .staged .diff .del { animation-delay: 2.45s; }
-  .staged .diff .add { animation-delay: 2.65s; }
-  .staged .chat p:last-child { animation: appear .5s var(--out) 2.9s backwards; }
-  .staged .review .actions { animation: appear .5s var(--out) 3s backwards; }
-  .staged button[data-go="applied"] { animation: invite 1.3s ease-out 3.6s 3; }
+  .staged .calls li:nth-child(2) { animation-delay: 1.3s; }
+  .staged .calls li:nth-child(3) { animation-delay: 1.9s; }
+  .staged .tree .open { animation: touch 1.2s ease-out 1.5s backwards; }
+  .staged .review { animation: open .9s var(--out) 2.4s backwards; }
+  .staged .diff li { animation: type .35s linear 2.8s backwards; }
+  .staged .diff .del { animation-delay: 3.05s; }
+  .staged .diff .add { animation-delay: 3.25s; }
+  .staged .chat p:last-child { animation: appear .5s var(--out) 3.5s backwards; }
+  .staged .review .actions { animation: appear .5s var(--out) 3.6s backwards; }
+  .staged button[data-go="applied"] { animation: invite 1.3s ease-out 4.2s 3; }
+  /* The signal on the lines between the three parts: the chat asks, and an approved change goes on to the file. */
+  .staged .chat h2::after { animation: signal .9s linear .7s 3; }
+  .demo[data-state="applied"] .review h2::after { animation: signal .7s linear; }
   #demo:not(.play) * { animation-play-state: paused; }
 }
 
@@ -238,11 +258,8 @@ footer p { font-size: .9375rem; }
   .steps li:nth-child(4), .steps li:nth-child(4) > *, .steps li:nth-child(4)::before { animation-range: cover 30% cover 46%; }
   figure img { animation: widen ease-out both; animation-timeline: view(); animation-range: entry 0% cover 42%; }
 
-  .access { view-timeline: --access; }
-  .access li::before { animation: type linear both; animation-timeline: --access; animation-range: cover 22% cover 30%; }
-  .access li:nth-child(2)::before { animation-range: cover 27% cover 35%; }
-  .access li:nth-child(3)::before { animation-range: cover 32% cover 40%; }
-  .access li:nth-child(4)::before { animation-range: cover 37% cover 45%; }
+  .access li { view-timeline: --row; }
+  .access li::before { animation: type linear both; animation-timeline: --row; animation-range: cover 10% cover 22%; }
 
   .chats svg { animation: land ease-out both; animation-timeline: view(); animation-range: entry 0% cover 26%; }
   .chats li:nth-child(2) svg { animation-range: entry 0% cover 29%; }

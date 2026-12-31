@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PeekFile: AI reads your files, only you change them</title>
-<meta name="description" content="PeekFile connects AI chats to folders on your computer. They suggest changes, you see each one line by line, and nothing is written until you approve it.">
-<meta property="og:title" content="AI reads your files. Only you change them.">
-<meta property="og:description" content="PeekFile connects AI chats to folders on your computer. Nothing is written until you approve it.">
+<title>PeekFile: your local project, inside your web AI chat</title>
+<meta name="description" content="PeekFile is an MCP server that lets a web AI chat, such as claude.ai, search and read the project on your computer and propose changes. Nothing is written until you approve it.">
+<meta property="og:title" content="Your local project, inside your web AI chat">
+<meta property="og:description" content="An MCP server that opens the project on your computer to a web AI chat. Nothing is written until you approve it.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="icon.svg">
@@ -32,41 +32,43 @@
 
 <section class="hero dark">
   <div class="wrap">
-    <h1><span><span>AI reads your files. </span></span><span><span>Only you change them.</span></span></h1>
+    <h1><span><span>Your local project, </span></span><span><span>inside your web AI chat.</span></span></h1>
     <div class="lead">
-      <p>PeekFile connects AI chats to folders on your computer. They suggest changes, you see each one line by line, and nothing is written until you approve it.</p>
+      <p>PeekFile is an MCP server that runs on your computer. It lets a web chat such as claude.ai search your project, read the code and propose changes. You don’t copy code back and forth, and no file changes until you approve it.</p>
       <div class="actions"><a class="button" href="#setup">Set it up</a><a class="button ghost" href="#how">How it works</a></div>
     </div>
 
-    <div class="demo" id="demo" data-state="waiting" role="group" aria-label="Demo of one change, with made-up files">
+    <div class="demo" id="demo" data-state="waiting" role="group" aria-label="Demo: a web chat fixes a bug in a project on your computer">
       <div class="pane chat">
-        <h2>AI chat</h2>
-        <p class="you">The launch moved to Friday. Update notes/launch.md.</p>
+        <h2>Web chat, in your browser</h2>
+        <p class="address">claude.ai</p>
+        <p class="you">The cart total in my shop project is wrong. Find the bug and fix it.</p>
         <ul class="calls">
-          <li>read_file <span>notes/launch.md</span></li>
+          <li>search_files <span>shop “total”</span></li>
+          <li>read_file <span>shop/src/cart.ts</span></li>
           <li>propose_changes <span>1 file</span></li>
         </ul>
-        <p>I proposed the change. Open PeekFile to review it.</p>
+        <p>The total ignores the quantity. My fix waits in PeekFile.</p>
       </div>
 
       <div class="pane review light">
-        <h2>PeekFile</h2>
-        <p class="title">Move the launch to Friday</p>
+        <h2>PeekFile, the MCP server</h2>
+        <p class="title">Count the quantity in the total</p>
         <p class="status" role="status">
           <span data-in="waiting">Waiting for you</span>
           <span data-in="applied"><b>Applied</b> just now</span>
           <span data-in="rejected"><b>Rejected.</b> The file was not touched</span>
           <span data-in="undone"><b>Undone.</b> The old version is back</span>
         </p>
-        <ol class="diff" aria-label="Proposed lines">
-          <li>&nbsp;&nbsp;# Launch</li>
-          <li class="del"><span class="sr">Removed: </span><i aria-hidden="true">−</i> Day: Wednesday</li>
-          <li class="add"><span class="sr">Added: </span><i aria-hidden="true">+</i> Day: Friday</li>
-          <li>&nbsp;</li>
-          <li>&nbsp;&nbsp;## Before the launch</li>
-          <li>&nbsp;&nbsp;- Write the release notes</li>
-          <li class="add"><span class="sr">Added: </span><i aria-hidden="true">+</i> - Tell the testers the new day</li>
-          <li>&nbsp;&nbsp;- Check the download page</li>
+        <ol class="diff" aria-label="Proposed lines in shop/src/cart.ts">
+          <li>  export function total(items) {</li>
+          <li>    let sum = 0</li>
+          <li>    for (const item of items) {</li>
+          <li class="del"><span class="sr">Removed: </span><i aria-hidden="true">−</i>     sum += item.price</li>
+          <li class="add"><span class="sr">Added: </span><i aria-hidden="true">+</i>     sum += item.price * item.qty</li>
+          <li>    }</li>
+          <li>    return sum</li>
+          <li>  }</li>
         </ol>
         <div class="actions">
           <button class="button" data-in="waiting" data-go="applied">Approve</button>
@@ -77,20 +79,25 @@
       </div>
 
       <div class="pane file">
-        <h2>launch.md on your disk</h2>
-        <ol class="lines" aria-label="The file now">
-          <li># Launch</li>
-          <li data-in="waiting rejected undone">Day: Wednesday</li>
-          <li class="new" data-in="applied">Day: Friday</li>
-          <li>&nbsp;</li>
-          <li>## Before the launch</li>
-          <li>- Write the release notes</li>
-          <li class="new" data-in="applied">- Tell the testers the new day</li>
-          <li>- Check the download page</li>
+        <h2>Your project, on your computer</h2>
+        <p class="address">C:\Users\me\Projects\shop</p>
+        <ul class="tree" aria-label="Files in the project">
+          <li>src<ul><li class="open">cart.ts</li><li>checkout.ts</li></ul></li>
+          <li>package.json</li>
+        </ul>
+        <ol class="lines" aria-label="src/cart.ts now">
+          <li>export function total(items) {</li>
+          <li>  let sum = 0</li>
+          <li>  for (const item of items) {</li>
+          <li data-in="waiting rejected undone">    sum += item.price</li>
+          <li class="new" data-in="applied">    sum += item.price * item.qty</li>
+          <li>  }</li>
+          <li>  return sum</li>
+          <li>}</li>
         </ol>
       </div>
     </div>
-    <p class="hint">A small demo with made-up files. Press Approve and watch the file change.</p>
+    <p class="hint">A small demo with a made-up project. Press Approve and watch the file change.</p>
   </div>
 </section>
 
@@ -119,14 +126,14 @@
       <div class="wrap">
         <div>
           <h2>Don’t worry. Carry on in a web chat.</h2>
-          <p>Connect a chat you already use to the same folder and tell it what is left to do. If your plan there has room, you can keep working with the same models.</p>
+          <p>Connect a chat you already use to the same project and tell it what is left to do. If your plan there has room, you can keep working with the same models.</p>
           <div class="logos"><svg viewBox="0 0 256 257" aria-hidden="true"><use href="#claude"/></svg><svg viewBox="100 100 411 411" aria-hidden="true"><use href="#chatgpt"/></svg><svg viewBox="0 0 1024 988" aria-hidden="true"><use href="#grok"/></svg><svg viewBox="0 0 256 233" aria-hidden="true"><use href="#mistral"/></svg><svg viewBox="4 4 40 40" aria-hidden="true"><use href="#perplexity"/></svg></div>
         </div>
         <div class="mock chat">
           <h3>Web chat</h3>
           <p class="you">My agent stopped halfway. Finish src/checkout.ts.</p>
           <ul class="calls">
-            <li>read_file <span>src/checkout.ts</span></li>
+            <li>read_file <span>shop/src/checkout.ts</span></li>
             <li>propose_changes <span>1 file</span></li>
           </ul>
           <p>Finished. The change waits in PeekFile for your approval.</p>
@@ -148,12 +155,12 @@
 
 <section class="light joined" id="how">
   <div class="wrap">
-      <h2>How a change reaches your disk</h2>
+      <h2>How your web chat reaches your project</h2>
       <ol class="steps">
-        <li><h3>Share a folder</h3><p>You pick what the AI may see. A folder is read-only unless you also allow proposals.</p></li>
-        <li><h3>Ask in your chat</h3><p>The AI searches and reads that folder, then sends PeekFile the change it suggests.</p></li>
-        <li><h3>Read it line by line</h3><p>The change waits on a private page on your computer. Files that can run code are marked and shown first.</p></li>
-        <li><h3>Approve, reject or undo</h3><p>Approving writes exactly what you saw. If you edited the file in the meantime, nothing is written.</p></li>
+        <li><h3>Share your project</h3><p>Pick the folder on your computer. The chat can only read it, unless you also allow proposals.</p></li>
+        <li><h3>Connect your web chat</h3><p>Add the address from PeekFile as a custom connector, then type the pairing code from your computer.</p></li>
+        <li><h3>Ask in the chat</h3><p>The AI searches the project, reads the files it needs and proposes a change.</p></li>
+        <li><h3>Approve the change</h3><p>You see every changed line on a private page. Approving writes exactly that, and you can undo it.</p></li>
       </ol>
     <figure>
       <picture>
@@ -170,11 +177,15 @@
     <h2>The AI never gets write access</h2>
     <div class="access">
       <div>
-        <h3>It can</h3>
-        <ul>
-          <li>List, search and read the folders you share</li>
-          <li>Propose a change, if you allowed it for that folder</li>
-          <li>Withdraw a change that still waits</li>
+        <h3>It can use seven MCP tools</h3>
+        <ul class="tools">
+          <li>See which folders you share <code>list_folders</code></li>
+          <li>Look inside a folder <code>list_directory</code></li>
+          <li>Search file names and text <code>search_files</code></li>
+          <li>Read a file <code>read_file</code></li>
+          <li>Propose a change, if you allow it <code>propose_changes</code></li>
+          <li>Ask what became of its change <code>get_change</code></li>
+          <li>Withdraw a change that waits <code>discard_change</code></li>
         </ul>
       </div>
       <div>
@@ -238,6 +249,7 @@
   <div class="wrap split faq">
     <h2>Questions</h2>
     <div>
+      <details><summary>What is MCP?</summary><p>The Model Context Protocol is an open standard that lets an AI chat use tools outside the chat. PeekFile is such a server: it gives your web chat the tools to search and read your project and to propose changes to it.</p></details>
       <details><summary>Do my files go to a PeekFile server?</summary><p>There is none. PeekFile runs on your computer. What the AI reads goes to the company behind that AI, as with anything you type into its chat.</p></details>
       <details><summary>What if I edit a file while a change waits?</summary><p>The change becomes a conflict and nothing is written. Ask the AI to read the file again and propose a new one.</p></details>
       <details><summary>Does my computer have to be on?</summary><p>Yes. A chat can reach your files only while PeekFile runs. Stop it and the connection is gone.</p></details>
@@ -262,21 +274,21 @@ npm run build
 npm install -g .</pre></div>
       </li>
       <li>
-        <h3>Share a folder</h3>
+        <h3>Share your project</h3>
         <p>Leave out <code>--propose</code> if the AI should only read.</p>
-        <div class="code"><pre>peekfile share "C:\Users\me\Documents\Notes" --propose</pre></div>
+        <div class="code"><pre>peekfile share "C:\Users\me\Projects\shop" --propose</pre></div>
       </li>
       <li>
-        <h3>Connect an app on your computer</h3>
-        <p>The first command prints the settings for your app. The second opens the review page.</p>
-        <div class="code"><pre>peekfile connect
-peekfile review</pre></div>
-      </li>
-      <li>
-        <h3>Or connect a chat website</h3>
+        <h3>Connect your web chat</h3>
         <p>With Tailscale installed, use the address that the first command shows. Then add the address from PeekFile as a custom connector in your chat and type the pairing code.</p>
         <div class="code"><pre>tailscale funnel --bg 8765
 peekfile start --url https://my-pc.example.ts.net</pre></div>
+      </li>
+      <li>
+        <h3>Or connect an app on your computer</h3>
+        <p>The first command prints the settings for your app. The second opens the review page.</p>
+        <div class="code"><pre>peekfile connect
+peekfile review</pre></div>
       </li>
     </ol>
   </div>
