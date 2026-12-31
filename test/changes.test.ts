@@ -273,7 +273,7 @@ test('diffs are complete and risks are named', () => {
   expect(lines(null, 'x\ny\n')).toEqual(['+x', '+y']);
   expect(lines(null, '')).toEqual([]);
 
-  const risks = (name: string, text: string) => mustAsk(name, diffFiles(null, Buffer.from(text)));
+  const risks = (name: string, text: string) => mustAsk({ path: name, root: 'C:\\work\\notes' }, diffFiles(null, Buffer.from(text)));
   expect(risks('notes/a.md', 'plain text, tabs\tand ⚠️\n')).toEqual([]);
   expect(risks('notes/Run.PS1', 'x')).toEqual([]);
   expect(['notes/Run.PS1', 'notes/a.ts', 'notes/a.md', 'notes/ts'].map(canRun)).toEqual([true, true, false, false]);

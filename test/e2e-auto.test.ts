@@ -29,14 +29,14 @@ test('a chat learns in the same call that its change was applied, was held back,
     await fetch(`${origin}/folder/notes/auto`, { method: 'POST', headers: { cookie, origin }, body: new URLSearchParams({ token, auto: 'on' }) });
     expect(cli('folders').stdout).toContain('notes  automatic');
 
-    expect(await add('new.ts')).toMatchObject({ status: 'applied', explanation: expect.stringContaining('Applied automatically.') });
+    expect(await add('new.ts')).toMatchObject({ status: 'applied', explanation: expect.stringMatching(/^It was applied\..*Applied automatically\.$/) });
     expect(readFileSync(path.join(root, 'new.ts'), 'utf8')).toBe('x\n');
     expect(await add('package.json', '{}\n')).toMatchObject({ status: 'pending', explanation: expect.stringContaining('Not applied automatically'), next: expect.stringContaining('/change/') });
     expect(existsSync(path.join(root, 'package.json'))).toBe(false);
 
     review.kill();
     await once(review, 'exit');
-    expect(await add('later.ts'), 'nothing runs that could apply it').toMatchObject({ status: 'pending', next: expect.any(String) });
+    expect(await add('later.ts'), 'nothing runs that could apply it').toMatchObject({ status: 'pending', explanation: expect.stringMatching(/by itself, without asking/) });
     expect(existsSync(path.join(root, 'later.ts'))).toBe(false);
   } finally {
     await client.close();

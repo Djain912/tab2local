@@ -7,6 +7,8 @@ import { CLI, sandbox } from './sandbox.ts';
 const { root, env, cli } = sandbox();
 const PUBLIC = 'http://127.0.0.1:18765';
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
+// A new connection each time: the commands below block this process, and a server closes a connection that is idle for 5 seconds.
+const fetch = (url: string | URL, init: RequestInit = {}) => globalThis.fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), connection: 'close' } });
 const isUp = (url: string) => fetch(url).then(() => true, () => false);
 
 test('start, pair, use and revoke, each from its own process', async () => {

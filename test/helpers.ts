@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { afterAll } from 'vitest';
 
-const BASE = path.join(import.meta.dirname, '..', '.tmp-test');
+const BASE = path.join(import.meta.dirname, '..', 'tmp-test');
 
 const made: string[] = [];
 afterAll(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 5 })));

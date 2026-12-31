@@ -13,7 +13,7 @@ export interface Folder {
   /** Real path on disk, as it was when the folder was shared. */
   path: string;
   mode: 'read' | 'propose';
-  /** Since when changes here are applied without asking, or 0. */
+  /** Not 0 when changes here are applied without asking. */
   auto?: number;
 }
 

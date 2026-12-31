@@ -7,6 +7,7 @@
 import { accessSync, closeSync, constants, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { audit } from './audit.ts';
 import { type ChangeFile, changeFiles, changeHash, type ChangeSummary, getChange, MAX_FILE_BYTES, moveStatus, type Status } from './changes.ts';
 import { listFolders } from './folders.ts';
 import { fsError, PeekError, type Resolved, resolvePath, Unavailable } from './pathguard.ts';
@@ -201,6 +202,8 @@ function recoverLocked(store: Store): void {
   const rows = store.db.prepare("SELECT id, status FROM changes WHERE status IN ('applying', 'undoing')").all() as { id: string; status: 'applying' | 'undoing' }[];
   for (const { id, status } of rows) {
     rollBack(store, id, status, (left) => (status === 'applying' ? ['failed', `Applying was interrupted. The original files were put back. ${left}`] : ['undone', left]));
+    const { status: now } = getChange(store, id);
+    if (now !== status) audit(store.dir, { by: 'recovery', action: status === 'applying' ? 'approve' : 'undo', on: [id], result: now });
   }
 }
 
@@ -208,8 +211,8 @@ export function recover(store: Store): void {
   withLock(store, () => recoverLocked(store));
 }
 
-/** Applies a change if it is still exactly what the user saw, identified by `hash`. `note` is kept with an applied change. */
-export function approve(store: Store, id: string, hash: string, note = ''): ChangeSummary {
+/** Applies a change if it is still exactly what the user saw, identified by `hash`. `automatic` means that nobody saw it, so its folders have to allow that at this moment. */
+export function approve(store: Store, id: string, hash: string, automatic = false): ChangeSummary {
   return withLock(store, () => {
     recoverLocked(store);
     const change = getChange(store, id);
@@ -221,6 +224,7 @@ export function approve(store: Store, id: string, hash: string, note = ''): Chan
     for (const file of files) {
       const folder = folders.find((f) => f.path === file.root);
       if (folder?.mode !== 'propose') throw new PeekError(`The folder of ${file.path} is no longer shared for proposals. Share it again with --propose, then approve.`);
+      if (automatic && !folder.auto) throw new PeekError('Automatic approval was turned off in the meantime.');
     }
 
     try {
@@ -257,7 +261,7 @@ export function approve(store: Store, id: string, hash: string, note = ''): Chan
       rollBack(store, id, 'applying', (left) => [error instanceof Conflict || left ? 'conflicted' : 'pending', `${reason} ${left || 'Nothing was changed.'}`]);
       return getChange(store, id);
     }
-    moveStatus(store, id, 'applying', 'applied', note);
+    moveStatus(store, id, 'applying', 'applied', automatic ? 'Applied automatically.' : '');
     return getChange(store, id);
   });
 }

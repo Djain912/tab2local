@@ -135,9 +135,9 @@ ${choice('on', 'Apply it automatically', `The file changes right away, without y
 </fieldset>
 <h2>Before you choose automatic</h2>
 <ul class="points">
-<li>Every connected chat can then change this folder. Code it writes can run at once, for example when a dev server reloads.</li>
+<li>Every connected chat can then change this folder. Code it writes can run at once, for example when a dev server reloads or your editor checks it.</li>
 <li>Text that the AI reads can try to talk it into a bad change. Use this for a project you can restore, for example with Git.</li>
-<li>Some changes still wait for you: files that make other tools run code, such as <code>package.json</code> or <code>.vscode</code>, hidden characters, and what looks like a key.</li>
+<li>Some changes still wait for you: hidden characters, what looks like a key, and known files that make other tools run code, such as <code>package.json</code> or <code>.vscode</code>. That list cannot be complete.</li>
 <li>It starts with the next change. What waits now keeps waiting.</li>
 </ul>
 <div class="bar"><button class="main">Save</button><a href="/">Cancel</a></div>
@@ -190,7 +190,7 @@ function hunkRows(hunk: DiffLine[]): string {
 
 function fileSection(file: ChangeFile, deadline: number): { rank: number; entry: string; html: string } {
   const hunks = diffFiles(file.old, file.new, Math.max(0, deadline - Date.now()));
-  const risks = mustAsk(file.path, hunks);
+  const risks = mustAsk(file, hunks);
   const kind = `${file.old ? '' : ' <i>new file</i>'}${canRun(file.path) ? ' <i>can run code</i>' : ''}`;
   const { added, removed } = countLines(hunks);
   const gap = '<tbody class="gap"><tr><td colspan="4">unchanged lines not shown</td></tr></tbody>';

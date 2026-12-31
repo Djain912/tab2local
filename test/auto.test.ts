@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, test } from 'vitest';
-import { approve, undo } from '../src/core/apply.ts';
+import { approve, recover, undo } from '../src/core/apply.ts';
 import { applyAutomatic, setAuto } from '../src/core/auto.ts';
 import { changeFiles, changeHash, getChange, propose } from '../src/core/changes.ts';
 import { listFolders, shareFolder, unshareFolder } from '../src/core/folders.ts';
@@ -68,11 +68,14 @@ test('a change that also touches a folder without it waits', () => {
   expect(existsSync(path.join(root, 'a.md'))).toBe(false);
 });
 
-test.each([
+test.each<[string, string, string]>([
   ['package.json', '{}\n', 'other tools'],
   ['.vscode/tasks.json', '{}\n', 'other tools'],
   ['.github/workflows/ci.yml', 'on: push\n', 'other tools'],
   ['CLAUDE.md', 'x\n', 'other tools'],
+  ...['.cargo/config.toml', '.venv/Lib/site-packages/a.pth', 'venv/Scripts/activate.ps1', 'env/pyvenv.cfg', '.eslintrc.json', 'eslint.config.mjs', 'build.gradle.kts', 'app/app.csproj', 'Directory.Build.props', '.obsidian/app.json',
+    'WindowsPowerShell/profile.ps1', 'a.url', 'git.bat', 'npm.CMD', 'node_modules/x/index.js', 'sub/HEAD', 'compose.yaml', 'docker-compose.dev.yml', 'GNUmakefile', 'build.rs', 'Dockerfile.dev', 'GEMINI.md', 'CLAUDE.local.md', '.cursorrules',
+    '.github/copilot-instructions.md', 'shop.code-workspace', 'azure-pipelines.yml', 'git.js', 'package-lock.json', 'requirements-dev.txt', '.newtool/config'].map((name) => [name, 'x\n', 'other tools'] as [string, string, string]),
   ['a.md', 'zero\u200bwidth\n', 'cannot normally see'],
   ['b.md', '-----BEGIN RSA PRIVATE KEY-----\n', 'private key'],
 ])('%s waits for the user, who can still approve it', (name, content, reason) => {
@@ -132,4 +135,64 @@ test('data from before this setting existed keeps its folders, with it off', () 
     expect(listFolders(opened), time).toEqual([{ alias: 'shop', path: 'C:\\shop', mode: 'propose', auto: 0 }]);
     opened.db.close();
   }
+});
+
+test.each(['src/a.ts', 'src/environment.ts', 'docs/head.md', 'lib/config.ts', 'app/makefile.py', 'styles/a.css', 'src/composer.ts', 'src/events.js', 'README.md', '.gitignore', '.editorconfig'])('%s is applied', (name) => {
+  setAuto(store, 'shop', true);
+  const id = edit(name);
+  applyAutomatic(store);
+  expect(getChange(store, id).status).toBe('applied');
+});
+
+test('a shared folder that holds the settings of a tool never applies by itself', () => {
+  for (const [dir, file] of [['.claude', 'settings.json'], ['.github/workflows', 'ci.yml']] as const) {
+    mkdirSync(path.join(base, dir), { recursive: true });
+    const { alias } = shareFolder(store, path.join(base, dir), undefined, 'propose');
+    setAuto(store, alias, true);
+    const { id } = propose(store, 'x', [{ path: `${alias}/${file}`, base_sha256: null, content: '{}\n' }]);
+    applyAutomatic(store);
+    expect(getChange(store, id), dir).toMatchObject({ status: 'pending', note: expect.stringContaining('other tools') });
+  }
+});
+
+test('turning it off counts at once, also for changes that are already in line', () => {
+  setAuto(store, 'shop', true);
+  const [first, second] = [edit('a.md'), edit('b.md')];
+  applyAutomatic(store);
+  expect(getChange(store, first!).status, 'one at a time, so the page can answer in between').toBe('applied');
+  expect(getChange(store, second!).status).toBe('pending');
+  setAuto(store, 'shop', false);
+  applyAutomatic(store);
+  expect(getChange(store, second!).status).toBe('pending');
+  // The check is repeated where the files are written.
+  expect(() => approve(store, second!, changeHash(changeFiles(store, second!)), true)).toThrow('turned off');
+  expect(existsSync(path.join(root, 'b.md'))).toBe(false);
+});
+
+test('a change from while the clock was ahead does not count as new', () => {
+  const id = edit();
+  store.db.prepare('UPDATE changes SET created_at = created_at + 3600000').run();
+  setAuto(store, 'shop', true);
+  applyAutomatic(store);
+  expect(getChange(store, id).status).toBe('pending');
+});
+
+test('a large rewrite does not hold up the review page', () => {
+  const lines = (seed: number) => Array.from({ length: 9000 }, (_, i) => `line ${(i * seed) % 9001}`).join('\n');
+  write(root, { 'big.txt': lines(7) });
+  setAuto(store, 'shop', true);
+  const id = edit('big.txt', lines(4001));
+  const start = Date.now();
+  applyAutomatic(store);
+  expect(getChange(store, id).status).toBe('applied');
+  expect(Date.now() - start).toBeLessThan(1500);
+});
+
+test('the log also names an automatic change that a crash interrupted', () => {
+  setAuto(store, 'shop', true);
+  const id = edit();
+  store.db.prepare("UPDATE changes SET status = 'applying'").run();
+  recover(store);
+  expect(getChange(store, id).status).toBe('failed');
+  expect(readFileSync(path.join(store.dir, 'audit.log'), 'utf8')).toContain(`"by":"recovery","action":"approve","on":["${id}"],"result":"failed"`);
 });

@@ -86,10 +86,10 @@ You can let PeekFile apply changes in a folder without asking you. It is off unt
 
 - It starts with the next change. What waits already keeps waiting.
 - Each change is in History as "Applied automatically", and you can undo it there.
-- Some changes still wait for you: files that make other tools run code (such as `package.json`, `.vscode`, `CLAUDE.md` and CI workflows), hidden characters, and what looks like a key or token.
-- It works while the review page runs, which is always the case with `peekfile start`. Otherwise changes wait.
+- Some changes still wait for you: hidden characters, what looks like a key or token, and known files that make other tools run code. Those are nearly all names that start with a dot (such as `.vscode` and `.github`), and others such as `package.json`, `CLAUDE.md`, `node_modules` and `.bat` files. No such list is complete.
+- It works while the review page runs, which is always the case with `peekfile start`. Otherwise changes wait, and are applied as soon as that page starts.
 
-Every connected chat can then change that folder without you looking, and code it writes can run at once, for example when a dev server reloads. Use it for a project you can restore, for example with Git.
+Every connected chat can then change that folder without you looking, and code it writes can run at once, for example when a dev server reloads or your editor checks it. Use it for a project you can restore, for example with Git.
 
 ## Approve from your phone
 

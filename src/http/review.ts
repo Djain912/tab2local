@@ -20,7 +20,7 @@ const LOGIN_MS = 2 * 60 * 1000;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const PAGE = 50;
 const RECENT = 5;
-const AUTO_MS = 500;
+const AUTO_MS = 250;
 
 /** Added to the styles when the user chose one. Without it, the pages follow the system. */
 const THEMES: Record<string, string> = {
