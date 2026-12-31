@@ -150,7 +150,7 @@ test('hostile text is shown as text, and hidden characters are marked', async ()
     const { body, headers } = await get(url);
     expect(body).not.toMatch(/<script|<img|<b onclick|[\u202e\u202c\u200b\x1b]/);
     expect(body).toContain('&lt;b onclick=&quot;x&quot;&gt;title&lt;/b&gt;<span class="mark">U+202E</span>');
-    expect(headers['content-security-policy']).toBe("default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    expect(headers['content-security-policy']).toBe("default-src 'none'; style-src 'self'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     expect(headers['cache-control']).toBe('no-store');
   }
   const { body } = await get(`/change/${id}`);

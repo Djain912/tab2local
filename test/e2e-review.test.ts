@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
@@ -46,6 +47,10 @@ test('propose in one process, approve in another, undo from the terminal', async
     expect(log).toContainEqual(expect.objectContaining({ by: 'ai', action: 'read_file', on: ['notes/.env'], result: 'refused' }));
     expect(JSON.stringify(log)).not.toContain('milk');
   } finally {
-    review.kill();
+    // Windows holds the test folder until the process is gone.
+    if (review.exitCode === null) {
+      review.kill();
+      await once(review, 'exit');
+    }
   }
 });

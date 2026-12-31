@@ -98,6 +98,7 @@ An independent review of the sign-in found 7 defects, none of which gave a stran
 - **Installed with npm.** An own installer would need code signing, or Windows warns about it.
 - **`doctor` asks a public DNS server for the address**, because on a Tailscale device the name leads to the private one. It also warns if the review page answers on the internet.
 - **Releases use npm's trusted publishing**, so there is no npm token that could be stolen.
+- **The logo is "Nested eye"**: an eye with a file at its centre, in black and white (`docs/logo/`). Pages draw it inline. The browser tab has a version with one ring, because two blur at 16 pixels. For that icon the pages now allow `img-src data:`, which covers only images inside the page itself. Not checked against other companies' logos.
 
 ## Fixed defects of 0.1
 

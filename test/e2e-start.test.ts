@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { CLI, sandbox } from './sandbox.ts';
@@ -49,7 +50,11 @@ test('start, pair, use and revoke, each from its own process', async () => {
     expect((await list()).status).toBe(401);
     expect(out, 'secrets stay out of the terminal').not.toMatch(new RegExp(`${access_token}|${code}`));
   } finally {
-    start.kill();
+    // Windows holds the test folder until the process is gone.
+    if (start.exitCode === null) {
+      start.kill();
+      await once(start, 'exit');
+    }
   }
   await expect.poll(() => isUp('http://127.0.0.1:18767/health'), { timeout: 10_000, message: 'the review page stops with it' }).toBe(false);
 });

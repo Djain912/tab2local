@@ -19,7 +19,7 @@ const MAX_BODY = 4 * 1024 * 1024;
 // Not here, unlike on the review page: form-action, because Chrome also applies it to the way back to the
 // app, and Cross-Origin-Opener-Policy, because it cuts the link to the chat that opened this as a pop-up.
 const HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+  'Content-Security-Policy': "default-src 'none'; style-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'",
   'Content-Type': 'text/html; charset=utf-8',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',

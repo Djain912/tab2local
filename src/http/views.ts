@@ -11,6 +11,11 @@ export const show = (text: string) =>
     .replace(/[&<>"']/g, (c) => ENTITIES[c]!)
     .replace(HIDDEN, (c) => `<span class="mark">U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}</span>`);
 
+// The same drawing as docs/logo/logo.svg.
+const LOGO = '<svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="5" d="M3.5 60.5V33.425A29.925 29.925 0 0 1 33.425 3.5H60.5V30.575A29.925 29.925 0 0 1 30.575 60.5ZM13 51V32.95A19.95 19.95 0 0 1 32.95 13H51V31.05A19.95 19.95 0 0 1 31.05 51Z"/><path fill="currentColor" d="M25.5 22H34L40 28V40.5a1.5 1.5 0 0 1-1.5 1.5H25.5a1.5 1.5 0 0 1-1.5-1.5V23.5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>';
+// Two rings blur in a browser tab, so its icon has one.
+const ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>path{fill:#000}.r{fill:none;stroke:#000}@media(prefers-color-scheme:dark){path{fill:#fff}.r{fill:none;stroke:#fff}}</style><path class="r" stroke-width="8" d="M4 60V34A30 30 0 0 1 34 4H60V30A30 30 0 0 1 30 60Z"/><path d="M20 16H36L44 24V48H20Z"/></svg>')}`;
+
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 function ago(time: number): string {
@@ -50,10 +55,11 @@ function page(title: string, here: 'waiting' | 'history' | 'apps' | null, waitin
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ${refresh ? '<meta http-equiv="refresh" content="3">\n' : ''}<title>${waiting ? `(${waiting}) ` : ''}${title} · PeekFile</title>
+<link rel="icon" href="${ICON}">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="top"><span class="name">PeekFile</span>${nav}</header>
+<header class="top"><span class="name">${LOGO}PeekFile</span>${nav}</header>
 <main>
 ${body}
 </main>

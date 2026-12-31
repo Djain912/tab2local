@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-white.svg">
+  <img src="docs/logo/logo.svg" alt="" width="72" height="72">
+</picture>
+
 # PeekFile
 
 AI chats can read the folders you share and propose changes to them. You see each change as a diff. Nothing on disk changes until you approve it, and you can undo it afterwards.
