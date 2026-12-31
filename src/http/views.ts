@@ -91,7 +91,7 @@ export function historyPage(changes: ChangeSummary[], waiting: number, newer: st
   return page('History', 'history', waiting, `<h1>History</h1>${list}${pages && `<p class="pages">${pages}</p>`}`);
 }
 
-export function appsPage(apps: App[], waiting: number, token: string, address: string | undefined, code?: string): string {
+export function appsPage(apps: App[], waiting: number, token: string, address: string | undefined, isPhone: boolean, code?: string): string {
   const hidden = `<input type="hidden" name="token" value="${token}">`;
   const rows = apps.map(
     (app) => `<li class="app">
@@ -100,8 +100,8 @@ export function appsPage(apps: App[], waiting: number, token: string, address: s
 <form method="post" action="/apps/disconnect">${hidden}<input type="hidden" name="app" value="${show(app.id)}"><button aria-label="Disconnect ${show(app.site)}">Disconnect</button></form>
 </li>`,
   );
-  const add = address
-    ? `<p>In the chat app, add a connector with this address. When it asks for a pairing code, make one here.</p>
+  const add = isPhone ? '<p>New apps are connected on the computer that runs PeekFile, with Apps on its review page.</p>'
+    : address ? `<p>In the chat app, add a connector with this address. When it asks for a pairing code, make one here.</p>
 <pre>${show(address)}/mcp</pre>
 ${code ? `<p class="pairing" role="status">${code}</p><p class="meta">Type this on the sign-in page. It works once and for two minutes.</p>` : ''}
 <form method="post" action="/apps/pair">${hidden}<button${code ? '' : ' class="main"'}>New pairing code</button></form>`
@@ -218,5 +218,23 @@ ${wrong ? '<p class="note" role="alert" id="wrong">That code did not work. Make 
 </form>`,
   );
 }
+
+/** Shown to the user's other devices before anything else. */
+export const pinPage = (to: string, wrong: boolean) =>
+  page(
+    'PIN',
+    null,
+    null,
+    `<h1>Review changes on this device</h1>
+<form method="post" action="/pin">
+<input type="hidden" name="to" value="${show(to)}">
+<label for="pin">PIN</label>
+<p class="meta" id="hint">The six digits that <code>peekfile phone</code> showed on your computer. This device then stays signed in for a week.</p>
+${wrong ? '<p class="note" role="alert">That is not the PIN. Run <code>peekfile phone</code> again if you no longer have it.</p>\n' : ''}<div class="enter">
+<input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" required maxlength="10" autofocus aria-describedby="hint"${wrong ? ' aria-invalid="true"' : ''}>
+<button class="main">Continue</button>
+</div>
+</form>`,
+  );
 
 export const messagePage = (title: string, html: string) => page(title, null, null, `<h1>${title}</h1>${html}`);

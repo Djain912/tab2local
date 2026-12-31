@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { listApps, revokeApps } from '../auth/apps.ts';
@@ -8,9 +8,10 @@ import { audit } from '../core/audit.ts';
 import { changeFiles, changeHash, closePending, getChange, listHistory, listWaiting } from '../core/changes.ts';
 import { listFolders } from '../core/folders.ts';
 import { PeekError } from '../core/pathguard.ts';
-import { getMeta, setMeta, type Store } from '../core/store.ts';
+import { getPhone, type Phone, usePin } from '../core/phone.ts';
+import { getMeta, setMeta, sign, type Store } from '../core/store.ts';
 import { sha256 } from '../core/text.ts';
-import { appsPage, changePage, historyPage, messagePage, show, waitingPage } from './views.ts';
+import { appsPage, changePage, historyPage, messagePage, pinPage, show, waitingPage } from './views.ts';
 import { HttpError, readForm, STYLE } from './web.ts';
 
 export const HOST = '127.0.0.1';
@@ -26,11 +27,6 @@ const HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Cache-Control': 'no-store',
 };
-
-function sign(store: Store, text: string): string {
-  store.db.prepare("INSERT OR IGNORE INTO meta VALUES ('secret', ?)").run(randomBytes(32).toString('hex'));
-  return createHmac('sha256', getMeta(store, 'secret')!).update(text).digest('hex');
-}
 
 const equal = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -50,23 +46,44 @@ function useLogin({ db }: Store, key: string): boolean {
   return used !== undefined && Number(used.value) > Date.now();
 }
 
-function readSession(store: Store, req: IncomingMessage): string | null {
+/** What a session is signed for. A device that used the PIN is signed out by the next PIN. */
+const purpose = (phone: Phone | null) => (phone ? `phone:${phone.made}` : 'session');
+
+/** SameSite is Lax and not Strict, or a link to a change in a chat would open signed out. Every action checks its origin and a token. */
+function newSession(store: Store, phone: Phone | null): Record<string, string> {
+  const expires = String(Date.now() + SESSION_MS);
+  return { 'Set-Cookie': `peekfile=${expires}.${sign(store, `${purpose(phone)}:${expires}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MS / 1000}${phone ? '; Secure' : ''}` };
+}
+
+function readSession(store: Store, req: IncomingMessage, phone: Phone | null): string | null {
   const session = /(?:^|;\s*)peekfile=(\d+\.[0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
   if (!session) return null;
   const [expires, signature] = session.split('.') as [string, string];
-  return equal(signature, sign(store, `session:${expires}`)) && Number(expires) > Date.now() ? session : null;
+  return equal(signature, sign(store, `${purpose(phone)}:${expires}`)) && Number(expires) > Date.now() ? session : null;
 }
 
-/** Stops other websites and tunnels. A tunnel delivers from 127.0.0.1 too, so the sender's address proves nothing. */
-function checkSource(req: IncomingMessage, origin: string): void {
-  if (`http://${req.headers.host}` !== origin) throw new HttpError(403, `Open this page at ${origin}.`);
-  const proxied = Object.keys(req.headers).some((h) => /^(x-forwarded-|forwarded$|x-real-ip$|via$|cf-|tailscale-)/.test(h));
-  if (proxied) throw new HttpError(403, 'This page only works on this computer, not through a tunnel or proxy.');
-  if (req.method === 'POST' && req.headers.origin !== origin) throw new HttpError(403, 'This request came from another website.');
+/**
+ * Stops other websites and tunnels, except Tailscale Serve once the user turned phone review on. A tunnel
+ * delivers from 127.0.0.1 too, so the sender's address proves nothing. Returns the phone settings if they apply.
+ */
+function checkSource(store: Store, req: IncomingMessage, local: string): Phone | null {
+  const phone = getPhone(store);
+  const isPhone = phone !== null && `https://${req.headers.host}` === phone.url;
+  if (isPhone) {
+    // Serve names the account itself and drops this header from what a visitor sends. Funnel, which is public, never sends it.
+    const login = req.headers['tailscale-user-login'];
+    if (!login || req.headers['tailscale-funnel-request'] || (phone.login && phone.login !== login)) throw new HttpError(403, 'This page is only for the devices of the person who runs PeekFile.');
+  } else {
+    if (`http://${req.headers.host}` !== local) throw new HttpError(403, `Open this page at ${local}.`);
+    const proxied = Object.keys(req.headers).some((h) => /^(x-forwarded-|forwarded$|x-real-ip$|via$|cf-|tailscale-)/.test(h));
+    if (proxied) throw new HttpError(403, 'This page only works on this computer, not through a tunnel or proxy.');
+  }
+  if (req.method === 'POST' && req.headers.origin !== (isPhone ? phone.url : local)) throw new HttpError(403, 'This request came from another website.');
+  return isPhone ? phone : null;
 }
 
 async function handle(store: Store, origin: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  checkSource(req, origin);
+  const phone = checkSource(store, req, origin);
   const url = new URL(req.url ?? '/', origin);
   const send = (status: number, body: string | Buffer, headers: Record<string, string> = {}) =>
     void res.writeHead(status, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', ...headers }).end(body);
@@ -75,20 +92,29 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
   const [, section = '', id = '', action, extra] = url.pathname.split('/');
   const isAction = section === 'change' && ['approve', 'reject', 'undo', 'giveup'].includes(action ?? '') && extra === undefined;
   const isAppAction = url.pathname === '/apps/pair' || url.pathname === '/apps/disconnect';
-  if (req.method !== (isAction || isAppAction ? 'POST' : 'GET')) throw new HttpError(405, 'That is not possible here.');
+  const isPin = phone !== null && url.pathname === '/pin';
+  if (req.method !== (isAction || isAppAction || isPin ? 'POST' : 'GET')) throw new HttpError(405, 'That is not possible here.');
 
   if (url.pathname === '/style.css') return send(200, STYLE, { 'Content-Type': 'text/css; charset=utf-8' });
+  if (isPin) {
+    const form = await readForm(req);
+    const to = /^\/(change\/[0-9a-f]{12}|history|apps)?$/.exec(form.get('to') ?? '')?.[0] ?? '/';
+    const login = String(req.headers['tailscale-user-login']);
+    const result = usePin(store, phone, login, form.get('pin') ?? '');
+    audit(store.dir, { by: 'user', action: 'phone', on: [login], result });
+    if (result === 'wait') throw new HttpError(429, 'Too many wrong PINs. Wait 15 minutes, or run "peekfile phone" on your computer for a new PIN.');
+    return result === 'right' ? redirect(to, newSession(store, phone)) : send(403, pinPage(to, true));
+  }
+  if (phone && !readSession(store, req, phone)) return send(401, pinPage(url.pathname, false));
   if (url.pathname === '/health') return send(200, identity(store, url.search), { 'Content-Type': 'text/plain' });
   if (url.pathname === '/login') {
     if (!useLogin(store, url.searchParams.get('key') ?? '')) {
       return send(401, messagePage('This link was already used', '<p>Each link works once and for two minutes. For a new one, run this in a terminal:</p><pre>peekfile review</pre>'));
     }
-    const expires = String(Date.now() + SESSION_MS);
-    const cookie = `peekfile=${expires}.${sign(store, `session:${expires}`)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_MS / 1000}`;
-    return redirect('/', { 'Set-Cookie': cookie });
+    return redirect('/', newSession(store, phone));
   }
 
-  const session = readSession(store, req);
+  const session = readSession(store, req, phone);
   if (!session) {
     return send(401, messagePage('Open PeekFile from your terminal', '<p>This browser is not signed in. Run this, and the page opens by itself:</p><pre>peekfile review</pre>'));
   }
@@ -106,9 +132,10 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
     if (!equal(form.get('token') ?? '', token)) throw new HttpError(403, 'This page is out of date. Go back, reload it and try again.');
     return form;
   };
-  const showApps = (code?: string) => send(200, appsPage(listApps(store), listWaiting(store).length, token, getMeta(store, 'public_url'), code));
+  const showApps = (code?: string) => send(200, appsPage(listApps(store), listWaiting(store).length, token, getMeta(store, 'public_url'), phone !== null, code));
   if (url.pathname === '/apps') return showApps();
   if (url.pathname === '/apps/pair') {
+    if (phone) throw new HttpError(403, 'Pairing codes are only made on the computer that runs PeekFile.');
     await readOwnForm();
     return showApps(createPairingCode(store));
   }

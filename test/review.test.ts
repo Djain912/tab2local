@@ -68,7 +68,7 @@ test('needs a login link, which works once', async () => {
   const link = createLogin(store);
   const first = await get(link, { cookie: '' });
   expect(first).toMatchObject({ status: 303, headers: { location: '/' } });
-  expect(String(first.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Strict/);
+  expect(String(first.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Lax/);
   expect((await get(link, { cookie: '' })).status).toBe(401);
   expect((await get('/login', { cookie: '' })).status).toBe(401);
   store.db.prepare("UPDATE meta SET value = '1' WHERE key LIKE 'login:%'").run();

@@ -28,7 +28,8 @@ export class Storage implements Adapter {
     this.db
       .prepare('INSERT OR REPLACE INTO auth VALUES (?, ?, ?, ?, ?, ?)')
       .run(this.model, sha256(id), JSON.stringify(payload), payload.grantId ? sha256(payload.grantId) : null, payload.uid ?? null, expires);
-    if (this.model === 'Grant') this.db.prepare("UPDATE auth SET expires_at = ? WHERE model = 'Client' AND key = ?").run(expires, sha256(payload.clientId!));
+    // Longer than the connection, so that it never counts as an app that the user has not connected.
+    if (this.model === 'Grant') this.db.prepare("UPDATE auth SET expires_at = ? WHERE model = 'Client' AND key = ?").run(expires + APP_TTL, sha256(payload.clientId!));
     if (FROM_STRANGERS.includes(this.model)) {
       this.db
         .prepare('DELETE FROM auth WHERE model = ?1 AND key IN (SELECT key FROM auth WHERE model = ?1 AND expires_at <= ?2 ORDER BY expires_at DESC LIMIT -1 OFFSET ?3)')

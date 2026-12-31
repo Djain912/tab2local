@@ -23,7 +23,7 @@ export function listApps({ db }: Db): App[] {
     .prepare(
       `SELECT access.payload ->> '$.clientId' AS id, max(token.payload ->> '$.iat') AS seen
        FROM auth AS token JOIN auth AS access ON access.model = 'Grant' AND access.key = token.grant_id
-       WHERE token.model IN ('AccessToken', 'RefreshToken') AND token.expires_at > ?
+       WHERE token.model IN ('AccessToken', 'RefreshToken', 'AuthorizationCode') AND token.expires_at > ?
        GROUP BY id`,
     )
     .all(Date.now())

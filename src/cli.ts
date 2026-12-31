@@ -19,6 +19,8 @@ const HELP = `PeekFile: AI chats read your folders and propose changes. You appr
   peekfile connect            show how to connect Claude Code or Claude Desktop
   peekfile start [--url <https address>]
                               let chat websites connect, and open the review page
+  peekfile phone [--url <https address> | --off]
+                              approve changes from your phone, through Tailscale
   peekfile pair               make the code that lets a chat website connect
   peekfile revoke [<site> | --all]
                               list connected chat websites, or cut their access
@@ -110,6 +112,37 @@ If the address does not open, the tunnel is off. With Tailscale: tailscale funne
   spawn(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
 }
 
+async function phone(url: string | undefined, off: boolean, reviewPort: number): Promise<void> {
+  const { createPin, forgetPhone, getPhone } = await import('./core/phone.ts');
+  const store = openStore(defaultDataDir());
+  if (off) {
+    forgetPhone(store);
+    return console.log('Your phone can no longer open the review page. To also take it out of Tailscale:\n\n  tailscale serve --https=8443 off');
+  }
+  const publicUrl = getMeta(store, 'public_url');
+  const own = publicUrl?.endsWith('.ts.net') ? `${publicUrl}:8443` : undefined;
+  const address = url ? URL.parse(url) : null;
+  if (url && (address?.protocol !== 'https:' || address.username)) throw new PeekError('--url needs the address that "tailscale serve" shows. It starts with https://.');
+  const origin = address?.origin ?? getPhone(store)?.url ?? own;
+  const serve = `tailscale serve --bg --https=8443 ${reviewPort}`;
+  if (!origin) throw new PeekError(`PeekFile needs the Tailscale address of this computer. This shows it:\n\n  ${serve}\n\nThen:\n\n  peekfile phone --url https://<that address>:8443`);
+  if (origin === publicUrl) throw new PeekError(`${origin} is the address that chat websites use, and it is public. The review page needs one of its own, for example ${own ?? `${origin}:8443`}`);
+  const pin = createPin(store, origin);
+  console.log(`1. Let your own Tailscale devices reach the review page. You need this once:
+
+     ${serve}
+
+2. On your phone, install Tailscale and sign in with the same account.
+3. While PeekFile runs on this computer, open this address on the phone:
+
+     ${origin}
+
+   PIN  ${pin.slice(0, 3)} ${pin.slice(3)}
+
+The PIN is only shown now. "peekfile phone" makes a new one and signs out every device. "peekfile phone --off" turns this off.
+From now on, the AI gives you a link in the chat for each change it proposes.`);
+}
+
 function connect(): void {
   const cli = fileURLToPath(import.meta.url);
   // AI apps do not pass on environment variables, so a data folder set by one has to be in their settings.
@@ -138,6 +171,7 @@ async function main(): Promise<void> {
       'public-port': { type: 'string', default: '8765' },
       url: { type: 'string' },
       all: { type: 'boolean', default: false },
+      off: { type: 'boolean', default: false },
       'no-open': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -183,6 +217,8 @@ async function main(): Promise<void> {
       return review(portOf('port'), !values['no-open']);
     case 'start':
       return start(values.url, portOf('public-port'), portOf('port'), !values['no-open']);
+    case 'phone':
+      return phone(values.url, values.off, portOf('port'));
     case 'pair': {
       const { createPairingCode } = await import('./auth/pairing.ts');
       console.log(`\n  ${createPairingCode(openStore(defaultDataDir()))}\n\nType this on the sign-in page. It works once and for two minutes.`);

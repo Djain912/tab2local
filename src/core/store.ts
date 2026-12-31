@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -19,6 +20,7 @@ export function openStore(dir: string): Store {
   const db = new DatabaseSync(path.join(dir, 'peekfile.db'), { timeout: 5000 });
   db.exec(`
     PRAGMA auto_vacuum = FULL;
+    PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     BEGIN IMMEDIATE;
     CREATE TABLE IF NOT EXISTS folders (
@@ -60,6 +62,12 @@ export function openStore(dir: string): Store {
     COMMIT;
   `);
   return { dir, db };
+}
+
+/** Signs with a key that never leaves the data folder. Start `text` with what it is for, so one signature cannot pass as another. */
+export function sign(store: Store, text: string): string {
+  if (!getMeta(store, 'secret')) store.db.prepare("INSERT OR IGNORE INTO meta VALUES ('secret', ?)").run(randomBytes(32).toString('hex'));
+  return createHmac('sha256', getMeta(store, 'secret')!).update(text).digest('hex');
 }
 
 export function transaction<T>({ db }: Store, run: () => T): T {

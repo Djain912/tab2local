@@ -28,7 +28,7 @@ function checkApp(app: ClientMetadata): void {
   if (uris.length > 10) throw new errors.InvalidRedirectUri('too many redirect_uris');
   for (const uri of uris) {
     if (String(uri).length <= 500 && CALLBACKS.some((known) => known.test(uri))) continue;
-    console.error('Refused an app that is not on the list of known apps. It wants its answers at', JSON.stringify(String(uri).slice(0, 200)));
+    console.error('Refused an app that is not on the list of known apps. It wants its answers at', JSON.stringify(String(uri).slice(0, 200)).replace(/[^ -~]/g, '?'));
     throw new errors.InvalidRedirectUri('PeekFile does not know this app: its redirect_uri is not on the list');
   }
   // Other fields could loosen the rules, or make this computer fetch addresses that a stranger chose.

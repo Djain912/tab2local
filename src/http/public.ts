@@ -44,8 +44,10 @@ function createLimiter(): (req: IncomingMessage) => boolean {
     const address = String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim().replace(/^::ffff:/i, '');
     // One sender can have a whole /48 of IPv6 addresses.
     const sender = address.includes(':') ? address.split(':').slice(0, 3).join(':') : address;
-    const count = (seen.get(sender) ?? 0) + 1;
-    seen.set(sender, count);
+    // Counted apart: a stranger can make a chat website call here from the same addresses as the user's connector does.
+    const bucket = `${sender} ${req.headers.authorization !== undefined || req.url === '/token'}`;
+    const count = (seen.get(bucket) ?? 0) + 1;
+    seen.set(bucket, count);
     return count > REQUESTS_PER_MINUTE;
   };
 }
@@ -66,7 +68,11 @@ export async function startPublic(store: Store, port: number, publicUrl?: string
   const provider = createProvider(store, origin, resource, errorPage);
   const signIn = provider.callback();
   const isTooMuch = createLimiter();
-  const mcp = createMcpHandler(({ authInfo }) => createServer(store, { by: `ai at ${authInfo!.extra!.site}`, scopes: authInfo!.scopes }), {
+  const mcp = createMcpHandler(async ({ authInfo }) => {
+    // Again, because the user may have disconnected the app while it was still sending the request.
+    await verifyAccessToken(provider, authInfo!.token);
+    return createServer(store, { by: `ai at ${authInfo!.extra!.site}`, scopes: authInfo!.scopes });
+  }, {
     maxRequestBodySize: MAX_BODY,
     onerror: (error) => console.error('PeekFile:', error.message),
   });
@@ -103,7 +109,7 @@ export async function startPublic(store: Store, port: number, publicUrl?: string
   async function servePairing(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (req.method !== 'GET' && req.method !== 'POST') throw new HttpError(405, 'That is not possible here.');
     const { params, result, returnTo } = await provider.interactionDetails(req, res).catch(() => {
-      throw new HttpError(400, 'This sign-in has expired, or it was started in another browser.');
+      throw new HttpError(400, 'This sign-in is finished or has expired, or it was started in another browser. The chat app shows whether PeekFile is connected.');
     });
     // The right code was given already, for example by the first half of a double click.
     if (result?.login) return void res.writeHead(303, { Location: returnTo }).end();

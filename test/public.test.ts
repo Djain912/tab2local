@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createPairingCode } from '../src/auth/pairing.ts';
 import { listApps, revokeApps } from '../src/auth/apps.ts';
 import { shareFolder } from '../src/core/folders.ts';
+import { listWaiting } from '../src/core/changes.ts';
+import { createPin } from '../src/core/phone.ts';
 import { openStore, type Store } from '../src/core/store.ts';
 import { startPublic } from '../src/http/public.ts';
 import { tempDir, write } from './helpers.ts';
@@ -148,7 +150,7 @@ describe('connecting', () => {
       codeVerifier: () => saved.verifier,
     };
     const open = () => new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), { authProvider });
-    const client = () => new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode } });
+    const client = () => new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode }, capabilities: { elicitation: { url: {} } } });
     const first = open();
     await expect(client().connect(first)).rejects.toThrow();
 
@@ -172,6 +174,17 @@ describe('connecting', () => {
     const proposed = await chat.callTool({ name: 'propose_changes', arguments: { title: 'New', files: [{ path: 'notes/b.txt', base_sha256: null, content: 'new\n' }] } });
     expect((proposed.content as { text: string }[])[0]!.text).toContain('"status":"pending"');
     expect(readdirSync(path.join(base, 'work'))).toEqual(['.env', 'a.txt']);
+
+    // With phone review on: a link to open where the protocol allows it, and the same link as text elsewhere.
+    createPin(store, 'https://pc.example.ts.net:8443');
+    const links: string[] = [];
+    chat.setRequestHandler('elicitation/create', async ({ params }) => (links.push((params as { url: string }).url), { action: 'accept' }));
+    const second = await chat.callTool({ name: 'propose_changes', arguments: { title: 'New', files: [{ path: 'notes/c.txt', base_sha256: null, content: 'new\n' }] } });
+    const { change_id, next = '' } = JSON.parse((second.content as { text: string }[])[0]!.text);
+    const link = `https://pc.example.ts.net:8443/change/${change_id}`;
+    if (mode === 'legacy') expect(next).toContain(link);
+    else expect(links).toEqual([link]);
+    expect(listWaiting(store), 'one change per proposal').toHaveLength(2);
     await chat.close();
     expect(readFileSync(path.join(store.dir, 'audit.log'), 'utf8')).toContain('"by":"ai at claude.ai","action":"propose_changes"');
   });
@@ -406,6 +419,34 @@ describe('tokens', () => {
     expect(listApps(store)).toEqual([]);
   });
 
+  test('a request that began before the disconnect gets nothing after it', async () => {
+    const { client_id, access } = await connect();
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'read_file', arguments: { path: 'notes/a.txt' } } });
+    const held = async (cut: boolean) => {
+      const answer = new Promise<string>((resolve, reject) => {
+        const req = http.request(`${origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'content-length': body.length } }, (res) => {
+          let text = '';
+          res.on('data', (d) => (text += d)).on('end', () => resolve(text));
+        });
+        req.on('error', reject).flushHeaders();
+        setTimeout(() => {
+          if (cut) revokeApps(store, client_id);
+          req.end(body);
+        }, 200);
+      });
+      return answer;
+    };
+    expect(await held(false)).toContain('hello');
+    expect(await held(true)).not.toContain('hello');
+  });
+
+  test('an app that has the code but not yet its tokens can be disconnected too', async () => {
+    const { client_id } = (await register()).body;
+    const code = (await pair(client_id)).searchParams.get('code')!;
+    expect(revokeApps(store, 'claude.ai')).toBe(1);
+    expect((await token({ grant_type: 'authorization_code', client_id, code, code_verifier: verifier, redirect_uri: CALLBACK })).body.error).toBe('invalid_grant');
+  });
+
   test('an app can end its own connection', async () => {
     const { client_id, access, refresh } = await connect();
     expect((await fetch(`${origin}/revoke`, { method: 'POST', body: new URLSearchParams({ client_id, token: refresh }) })).status).toBe(200);
@@ -452,6 +493,8 @@ describe('strangers', () => {
 
   test('cannot fill the disk, and cannot push out a connected app', async () => {
     const { client_id, access } = await connect();
+    store.db.prepare('UPDATE auth SET expires_at = expires_at - ?').run(340 * 24 * 60 * MINUTE);
+    store.db.prepare("UPDATE auth SET expires_at = ? WHERE model = 'AccessToken'").run(Date.now() + 60 * MINUTE);
     flood(12_000);
     await browser()(authorizeUrl((await register()).body.client_id));
     for (const { n } of store.db.prepare("SELECT count(*) AS n FROM auth WHERE model IN ('Client', 'Interaction') GROUP BY model").all()) expect(n).toBeLessThanOrEqual(10_001);

@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
-import { McpServer } from '@modelcontextprotocol/server';
+import { createRequestStateCodec, inputRequired, type InputRequiredResult, McpServer, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { audit } from '../core/audit.ts';
-import { type ChangeSummary, closePending, getChange, MAX_FILES, propose, type Status } from '../core/changes.ts';
+import { type ChangeSummary, closePending, EXPIRES_MS, getChange, MAX_FILES, propose, type Status } from '../core/changes.ts';
 import { listFolders } from '../core/folders.ts';
 import { PeekError } from '../core/pathguard.ts';
+import { getPhone } from '../core/phone.ts';
 import { listDirectory, readFile } from '../core/read.ts';
 import { searchFiles } from '../core/search.ts';
-import { getMeta, type Store } from '../core/store.ts';
+import { getMeta, sign, type Store } from '../core/store.ts';
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -35,20 +36,26 @@ const cursor = z.string().max(20_000).optional().describe('next_cursor from the 
 const changeId = z.string().min(1).max(100).describe('change_id from propose_changes');
 
 export function createServer(store: Store, { by = 'ai', scopes = ['files:read', 'files:propose'] } = {}): McpServer {
-  const server = new McpServer({ name: 'peekfile', version }, { instructions: INSTRUCTIONS });
+  // Carries the id of a change through the chat app and back, signed, and only for the app that got it.
+  const reviewState = createRequestStateCodec<string>({ key: sign(store, 'requestState'), ttlSeconds: EXPIRES_MS / 1000, bind: (ctx) => ctx.http?.authInfo?.clientId ?? '' });
+  const server = new McpServer(
+    { name: 'peekfile', version },
+    { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } }, requestState: { verify: reviewState.verify } },
+  );
 
   /** Each block of the result is sent as is when it is text, and as JSON otherwise. */
   function tool<S extends z.ZodObject>(
     name: string,
     about: { title: string; description: string; readOnly: boolean; needs: 'files:read' | 'files:propose'; input: S; on: (args: z.infer<S>) => string[] },
-    run: (args: z.infer<S>) => unknown[] | Promise<unknown[]>,
+    run: (args: z.infer<S>, ctx: ServerContext) => unknown[] | InputRequiredResult | Promise<unknown[] | InputRequiredResult>,
   ) {
     if (!scopes.includes(about.needs)) return;
-    const handle = async (args: z.infer<S>) => {
+    const handle = async (args: z.infer<S>, ctx: ServerContext) => {
       const log = (result: string) => audit(store.dir, { by, action: name, on: about.on(args), result });
       try {
-        const blocks = await run(args);
+        const blocks = await run(args, ctx);
         log('ok');
+        if (!Array.isArray(blocks)) return blocks;
         return { content: blocks.map((b) => ({ type: 'text' as const, text: typeof b === 'string' ? b : JSON.stringify(b) })) };
       } catch (error) {
         const known = error instanceof PeekError;
@@ -175,10 +182,21 @@ export function createServer(store: Store, { by = 'ai', scopes = ['files:read', 
       }),
       on: (a) => a.files.map((f) => f.path),
     },
-    (a) => {
+    async (a, ctx) => {
+      // An app that showed the link calls again with the same proposal. It must not become a second one.
+      const shown = ctx.mcpReq.requestState<string>();
+      if (shown) return [describe(getChange(store, shown))];
       const change = propose(store, a.title, a.files);
+      const phone = getPhone(store);
+      const link = phone && `${phone.url}/change/${change.id}`;
+      if (link && server.server.getClientCapabilities()?.elicitation?.url) {
+        const review = inputRequired.elicitUrl({ url: link, message: `Review "${a.title}" in PeekFile. Nothing changes until you approve it there.` });
+        return inputRequired({ inputRequests: { review }, requestState: await reviewState.mint(change.id, ctx) });
+      }
       const page = getMeta(store, 'review_url');
-      const where = page
+      const where = link
+        ? `Give the user this link to review it: ${link} It opens on their phone and on their other devices with Tailscale, while PeekFile runs on the computer.`
+        : page
         ? `The user can review it on the computer that runs PeekFile, at ${page}/change/${change.id}, or by running "peekfile review" there if that page does not open.`
         : 'The user can review it by running "peekfile review".';
       return [{ ...describe(change), next: where }];

@@ -25,6 +25,11 @@ test('share, folders, unshare and their errors', () => {
   for (const url of ['http://example.com', 'example', 'https://user:pw@example.com']) expect(cli('start', '--no-open', '--url', url).stderr, url).toContain('starts with https://');
   expect(cli('pair').stdout).toMatch(/^\s+[A-Z0-9]{4}-[A-Z0-9]{4}\n/);
   expect(cli('revoke').stdout).toContain('No app is connected');
+  expect(cli('phone')).toMatchObject({ status: 1, stderr: expect.stringContaining('peekfile phone --url https://') });
+  expect(cli('phone', '--url', 'http://pc.example.ts.net:8443').status).toBe(1);
+  expect(cli('phone', '--url', 'https://pc.example.ts.net:8443/x').stdout).toMatch(/https:\/\/pc\.example\.ts\.net:8443\n[\s\S]*PIN {2}\d{3} \d{3}\n/);
+  expect(cli('phone').stdout, 'it remembers the address').toContain('https://pc.example.ts.net:8443');
+  expect(cli('phone', '--off').stdout).toContain('can no longer open');
 });
 
 test('a port taken by another program is explained', async () => {
