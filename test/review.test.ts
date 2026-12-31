@@ -202,11 +202,12 @@ test('unknown pages and ids', async () => {
   expect((await request('DELETE', '/')).status).toBe(405);
 });
 
-test('history has pages, and the waiting list refreshes itself only when empty', async () => {
+test('history has pages, and the waiting list refreshes itself, slowly while there is something to read', async () => {
   for (const c of listWaiting(store)) store.db.prepare("UPDATE changes SET status = 'rejected', closed_at = 5 + ? WHERE id = ?").run(Date.now(), c.id);
-  expect((await get('/')).body).toContain('http-equiv="refresh"');
+  expect((await get('/')).body).toContain('http-equiv="refresh" content="3"');
   const { id } = proposal();
-  expect((await get('/')).body).not.toContain('http-equiv="refresh"');
+  expect((await get('/')).body).toContain('http-equiv="refresh" content="30"');
+  expect((await get(`/change/${id}`)).body).not.toContain('http-equiv="refresh"');
   const add = store.db.prepare("INSERT INTO changes (id, title, status, created_at, closed_at) VALUES (?, 'x', 'rejected', ?, ?)");
   for (let i = 0; i < 60; i++) add.run(`old${i}`, Date.now(), Date.now() - 1000);
   const first = await get('/history');
@@ -245,4 +246,32 @@ test('the Apps page makes pairing codes and disconnects one app', async () => {
   expect(after).toContain('Two');
   expect((await post('/apps/disconnect', { token, app: 'one' })).status, 'twice is fine').toBe(303);
   expect((await post('/apps/other', { token })).status).toBe(405);
+});
+
+test('the first page also shows shared folders, chat websites and the latest decisions', async () => {
+  const other = path.join(path.dirname(root), 'read-only & more');
+  mkdirSync(other);
+  shareFolder(store, other, 'plans', 'read');
+  const { id } = proposal('new\n', '<b>Recent</b>');
+  closePending(store, id, 'rejected');
+  await new Storage('Client', store.db).upsert('home', { client_id: 'home', client_name: 'x', redirect_uris: ['https://chatgpt.com/cb'] });
+  await new Storage('Grant', store.db).upsert('home-grant', { clientId: 'home' }, 3600);
+  await new Storage('RefreshToken', store.db).upsert('home-token', { clientId: 'home', grantId: 'home-grant', iat: Math.floor(Date.now() / 1000) }, 3600);
+
+  const { body } = await get('/');
+  expect(body).toMatch(/<b>notes<\/b><span class="meta">Read and propose/);
+  expect(body).toMatch(/<b>plans<\/b><span class="meta">Read only/);
+  expect(body).toContain('read-only &amp; more');
+  expect(body).toContain('<b>chatgpt.com</b>');
+  expect(body).toMatch(new RegExp(`href="/change/${id}">&lt;b&gt;Recent&lt;/b&gt;</a>[\\s\\S]*?Rejected`));
+});
+
+test('a change to several files starts with links to each of them', async () => {
+  write(root, { 'one.md': 'old\n', 'two.js': 'old\n' });
+  const { id } = propose(store, 'Two files', ['one.md', 'two.js'].map((name) => ({ path: `notes/${name}`, base_sha256: sha256('old\n'), content: 'new\n' })));
+  const { body } = await get(`/change/${id}`);
+  expect(body.indexOf('href="#f1">notes/two.js</a> <span class="care">')).toBeLessThan(body.indexOf('href="#f0">notes/one.md'));
+  expect(body).toContain('id="f0"');
+  expect(body).toContain('id="f1"');
+  expect((await get(`/change/${proposal().id}`)).body).not.toContain('href="#f0"');
 });

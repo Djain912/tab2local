@@ -1,6 +1,7 @@
 import type { App } from '../auth/apps.ts';
 import { type ChangeFile, type ChangeSummary, EXPIRES_MS, type Status } from '../core/changes.ts';
 import { countLines, DIFF_MS, type DiffLine, diffFiles } from '../core/diff.ts';
+import type { Folder } from '../core/pathguard.ts';
 import { HIDDEN, risksOf } from '../core/risks.ts';
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -45,8 +46,8 @@ const STATUS: Record<Status, string> = {
 const totals = (added: number, removed: number) =>
   `<span class="totals"><span class="plus" aria-label="${count(added, 'line')} added">+${added}</span> <span class="minus" aria-label="${count(removed, 'line')} removed">−${removed}</span></span>`;
 
-function page(title: string, here: 'waiting' | 'history' | 'apps' | null, waiting: number | null, body: string, refresh = false): string {
-  const link = (href: string, name: string, current: boolean) => `<a href="${href}"${current ? ' aria-current="page"' : ''}>${name}</a>`;
+function page(title: string, here: 'waiting' | 'history' | 'apps' | null, waiting: number | null, body: string, refresh = 0): string {
+  const link = (href: string, name: string, current: boolean) => `<a href="${href}"${current ? ' aria-current="true"' : ''}>${name}</a>`;
   const nav =
     waiting === null ? '' : `<nav>${link('/', waiting > 0 ? `Waiting <b>${waiting}</b>` : 'Waiting', here === 'waiting')}${link('/history', 'History', here === 'history')}${link('/apps', 'Apps', here === 'apps')}</nav>`;
   return `<!doctype html>
@@ -54,7 +55,7 @@ function page(title: string, here: 'waiting' | 'history' | 'apps' | null, waitin
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${refresh ? '<meta http-equiv="refresh" content="3">\n' : ''}<title>${waiting ? `(${waiting}) ` : ''}${title} · PeekFile</title>
+${refresh ? `<meta http-equiv="refresh" content="${refresh}">\n` : ''}<title>${waiting ? `(${waiting}) ` : ''}${title} · PeekFile</title>
 <link rel="icon" href="${ICON}">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -68,31 +69,49 @@ ${body}
 `;
 }
 
-function row(change: ChangeSummary, meta: string): string {
-  const files = change.files.slice(0, 3).map((f) => `<li>${show(f.path)}${f.is_new ? ' <i>new</i>' : ''}</li>`);
-  if (change.files.length > 3) files.push(`<li><i>and ${change.files.length - 3} more</i></li>`);
+const expiry = (change: ChangeSummary) => `Expires in ${count(Math.max(1, Math.round((change.created_at + EXPIRES_MS - Date.now()) / 3_600_000)), 'hour')}`;
+
+function row(change: ChangeSummary, status: string, time: string, button = ''): string {
+  const [first, ...rest] = change.files;
   const sum = (key: 'added' | 'removed') => change.files.reduce((n, f) => n + f[key], 0);
-  return `<li>
-<a class="title" href="/change/${change.id}">${show(change.title)}</a>
-<ul class="paths">${files.join('')}</ul>
-<div class="meta">${meta} ${totals(sum('added'), sum('removed'))}</div>
+  return `<li class="row">
+<div class="what"><a class="title" href="/change/${change.id}">${show(change.title)}</a>
+<div class="path">${show(first?.path ?? '')}${first?.is_new ? ' <i>new</i>' : ''}${rest.length > 0 ? ` <i>and ${count(rest.length, 'more file')}</i>` : ''}</div></div>
+<div class="meta"><span>${status}</span> <span>${time}</span></div>
+${totals(sum('added'), sum('removed'))}${button}
 </li>`;
 }
 
-export function waitingPage(changes: ChangeSummary[], hasFolders: boolean): string {
-  if (changes.length === 0) {
-    const next = hasFolders
-      ? '<p>When the AI proposes a change, it shows up here by itself.</p>'
-      : '<p>No folder is shared yet. To share one, run this in a terminal:</p><pre>peekfile share C:\\path\\to\\folder --propose</pre><p>Then connect your AI app. This prints how:</p><pre>peekfile connect</pre>';
-    return page('Waiting', 'waiting', 0, `<h1>Nothing is waiting</h1>${next}`, true);
-  }
-  const rows = changes.map((c) => row(c, `${c.status === 'pending' ? 'Proposed' : `<strong>${STATUS[c.status]}</strong>, proposed`} ${ago(c.created_at)}`));
-  return page('Waiting', 'waiting', changes.length, `<h1>Waiting for you</h1><ul class="changes">${rows.join('\n')}</ul>`);
+const decided = (change: ChangeSummary) => row(change, `<strong class="${change.status}">${STATUS[change.status]}</strong>`, ago(change.closed_at!));
+
+export function waitingPage(changes: ChangeSummary[], recent: ChangeSummary[], folders: Folder[], apps: App[]): string {
+  const title = changes.length === 0 ? (folders.length > 0 ? 'Nothing is waiting' : 'Share a folder to start') : `${count(changes.length, 'change')} ${changes.length === 1 ? 'is' : 'are'} waiting for you`;
+  const waiting = changes.map((c) =>
+    row(c, c.status === 'pending' ? ago(c.created_at) : `<strong>${STATUS[c.status]}</strong>`, c.status === 'pending' ? expiry(c) : ago(c.created_at), '<span class="button" aria-hidden="true">Review</span>'),
+  );
+  const empty = folders.length > 0
+    ? '<p>When the AI proposes a change, it shows up here by itself.</p>'
+    : '<p>Run this in a terminal, with the folder the AI may read:</p><pre>peekfile share C:\\path\\to\\folder --propose</pre><p>Then connect your AI app. This prints how:</p><pre>peekfile connect</pre>';
+  const shared = folders.map((f) => `<li><div class="head"><b>${show(f.alias)}</b><span class="meta">${f.mode === 'propose' ? 'Read and propose' : 'Read only'}</span></div><div class="path">${f.path.split(/(?<=[\\/])/).map(show).join('<wbr>')}</div></li>`);
+  const chats = apps.map((app) => `<li><b>${show(app.site)}</b><div class="meta">last seen ${ago(app.lastSeen)}</div></li>`);
+  const body = `<div class="home">
+<div>
+<h1>${title}</h1>
+${waiting.length > 0 ? `<ul class="list">${waiting.join('\n')}</ul>` : `<div class="list empty">${empty}</div>`}
+${recent.length > 0 ? `<div class="head"><h2>Recent</h2><a href="/history">All history</a></div>\n<ul class="list">${recent.map(decided).join('\n')}</ul>` : ''}
+</div>
+<aside>
+<h2>Shared folders</h2>
+${shared.length > 0 ? `<ul class="list">${shared.join('\n')}</ul>\n<p class="meta">To share another, run <code>peekfile share</code>.</p>` : '<p class="meta">None yet.</p>'}
+<div class="head"><h2>Chat websites</h2><a href="/apps">${apps.length > 0 ? 'Manage' : 'Connect one'}</a></div>
+${chats.length > 0 ? `<ul class="list">${chats.join('\n')}</ul>` : '<p class="meta">None connected.</p>'}
+</aside>
+</div>`;
+  return page('Waiting', 'waiting', changes.length, body, changes.length === 0 ? 3 : 30);
 }
 
 export function historyPage(changes: ChangeSummary[], waiting: number, newer: string | null, older: string | null): string {
-  const rows = changes.map((c) => row(c, `<strong class="${c.status}">${STATUS[c.status]}</strong> ${ago(c.closed_at!)}`));
-  const list = rows.length > 0 ? `<ul class="changes">${rows.join('\n')}</ul>` : '<p>Nothing here yet. Decided changes are kept for 30 days.</p>';
+  const list = changes.length > 0 ? `<ul class="list">${changes.map(decided).join('\n')}</ul>` : '<p>Nothing here yet. Decided changes are kept for 30 days.</p>';
   const pages = [newer && `<a href="${newer}">Newer</a>`, older && `<a href="${older}">Older</a>`].filter(Boolean).join(' ');
   return page('History', 'history', waiting, `<h1>History</h1>${list}${pages && `<p class="pages">${pages}</p>`}`);
 }
@@ -118,7 +137,7 @@ ${code ? `<p class="pairing" role="status">${code}</p><p class="meta">Type this 
     waiting,
     `<h1>Apps</h1>
 <p>${rows.length > 0 ? 'These chat websites can read your shared folders and propose changes.' : 'No chat website is connected.'} Apps on this computer, such as Claude Desktop, are not listed here.</p>
-${rows.length > 0 ? `<ul class="changes">${rows.join('\n')}</ul>` : ''}
+${rows.length > 0 ? `<ul class="list">${rows.join('\n')}</ul>` : ''}
 <h2>Connect ${rows.length > 0 ? 'another' : 'one'}</h2>
 ${add}`,
   );
@@ -134,7 +153,7 @@ function hunkRows(hunk: DiffLine[]): string {
     .join('');
 }
 
-function fileSection(file: ChangeFile, deadline: number): { risky: boolean; html: string } {
+function fileSection(file: ChangeFile, deadline: number): { risky: boolean; entry: string; html: string } {
   const hunks = diffFiles(file.old, file.new, Math.max(0, deadline - Date.now()));
   const risks = risksOf(file.path, hunks);
   const { added, removed } = countLines(hunks);
@@ -145,7 +164,8 @@ function fileSection(file: ChangeFile, deadline: number): { risky: boolean; html
       : '<p class="empty">An empty file.</p>';
   return {
     risky: risks.length > 0,
-    html: `<section class="file">
+    entry: `<li><a href="#f${file.n}">${show(file.path)}</a>${file.old ? '' : ' <i>new</i>'}${risks.length > 0 ? ' <span class="care">Read with care</span>' : ''}${totals(added, removed)}</li>`,
+    html: `<section class="file" id="f${file.n}">
 <h2>${show(file.path)}${file.old ? '' : ' <i>new file</i>'} ${totals(added, removed)}</h2>
 ${risks.length > 0 ? `<ul class="risks">${risks.map((r) => `<li>${r}</li>`).join('')}</ul>` : ''}${diff}
 </section>`,
@@ -161,18 +181,13 @@ export function changePage(
 ): string {
   const deadline = Date.now() + DIFF_MS;
   // The text of these is deleted, so there is nothing to compare.
-  const sections =
-    change.status === 'discarded' || change.status === 'expired'
-      ? `<p>The text of a withdrawn or expired change is not kept.</p><ul class="paths">${change.files.map((f) => `<li>${show(f.path)} ${totals(f.added, f.removed)}</li>`).join('')}</ul>`
-      : files
-          .map((file) => fileSection(file, deadline))
-          .sort((a, b) => Number(b.risky) - Number(a.risky))
-          .map((s) => s.html)
-          .join('\n');
+  const isGone = change.status === 'discarded' || change.status === 'expired';
+  const sections = isGone ? [] : files.map((file) => fileSection(file, deadline)).sort((a, b) => Number(b.risky) - Number(a.risky));
+  const entries = isGone ? change.files.map((f) => `<li>${show(f.path)}${totals(f.added, f.removed)}</li>`) : sections.map((s) => s.entry);
+  const overview = isGone || entries.length > 1 ? `<ul class="list files">${entries.join('')}</ul>` : '';
   const interrupted = change.status === 'applying' || change.status === 'undoing';
-  const hoursLeft = Math.max(1, Math.round((change.created_at + EXPIRES_MS - Date.now()) / 3_600_000));
   const meta =
-    change.status === 'pending' ? `Proposed ${ago(change.created_at)}. Expires in ${count(hoursLeft, 'hour')}.`
+    change.status === 'pending' ? `Proposed ${ago(change.created_at)}. ${expiry(change)}.`
     : change.closed_at ? `<strong class="${change.status}">${STATUS[change.status]}</strong> ${ago(change.closed_at)}`
     : `<strong>${STATUS[change.status]}</strong>`;
 
@@ -192,12 +207,13 @@ export function changePage(
   const notes = [problem, [change.note, advice].filter(Boolean).join(' ')].filter((n): n is string => Boolean(n));
   return page(
     'Change',
-    null,
+    change.status === 'pending' || interrupted ? 'waiting' : 'history',
     waiting.length,
     `<h1>${show(change.title)}</h1>
 <p class="meta">${meta}</p>
 ${notes.map((n) => `<p class="note" role="status">${show(n)}</p>`).join('')}
-${sections}
+${isGone ? '<p>The text of a withdrawn or expired change is not kept.</p>' : ''}${overview}
+${sections.map((s) => s.html).join('\n')}
 ${bar}`,
   );
 }

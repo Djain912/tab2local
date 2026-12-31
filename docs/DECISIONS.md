@@ -99,6 +99,7 @@ An independent review of the sign-in found 7 defects, none of which gave a stran
 - **`doctor` asks a public DNS server for the address**, because on a Tailscale device the name leads to the private one. It also warns if the review page answers on the internet.
 - **Releases use npm's trusted publishing**, so there is no npm token that could be stolen.
 - **The logo is "Nested eye"**: an eye with a file at its centre, in black and white (`docs/logo/`). Pages draw it inline. The browser tab has a version with one ring, because two blur at 16 pixels. For that icon the pages now allow `img-src data:`, which covers only images inside the page itself. Not checked against other companies' logos.
+- **The first review page is an overview**: what waits, the last five decisions, the shared folders and the connected chat websites. It only shows folders; sharing stays in the terminal, so a page in a browser can never widen what the AI reads. The page reloads every 3 seconds while nothing waits, and every 30 seconds otherwise, because a reload moves the keyboard focus back to the top.
 
 ## Fixed defects of 0.1
 

@@ -18,6 +18,7 @@ export const HOST = '127.0.0.1';
 const LOGIN_MS = 2 * 60 * 1000;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const PAGE = 50;
+const RECENT = 5;
 
 const HEADERS = {
   'Content-Security-Policy': "default-src 'none'; style-src 'self'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -119,7 +120,7 @@ async function handle(store: Store, origin: string, req: IncomingMessage, res: S
     return send(401, messagePage('Open PeekFile from your terminal', '<p>This browser is not signed in. Run this, and the page opens by itself:</p><pre>peekfile review</pre>'));
   }
 
-  if (url.pathname === '/') return send(200, waitingPage(listWaiting(store), listFolders(store).length > 0));
+  if (url.pathname === '/') return send(200, waitingPage(listWaiting(store), listHistory(store, 0, RECENT), listFolders(store), listApps(store)));
   if (url.pathname === '/history') {
     const from = Math.max(0, Math.trunc(Number(url.searchParams.get('from'))) || 0);
     const rows = listHistory(store, from, PAGE + 1);
