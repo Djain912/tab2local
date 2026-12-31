@@ -1,7 +1,7 @@
 {
   "name": "peekfile",
   "version": "0.2.0",
-  "description": "A pull request for your local folder: AI chats read and propose, you approve.",
+  "description": "An MCP server that lets a web AI chat work on your local project. It reads and proposes, you approve.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {

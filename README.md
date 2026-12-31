@@ -5,9 +5,18 @@
 
 # PeekFile
 
-AI chats can read the folders you share and propose changes to them. You see each change as a diff. Nothing on disk changes until you approve it, and you can undo it afterwards.
+**Your local project, inside your web AI chat.**
 
-It works with AI apps on your computer, such as Claude Code and Claude Desktop, and with chat websites that accept custom connectors, such as claude.ai and ChatGPT. It needs Node.js 24 or later.
+PeekFile is an MCP server that runs on your computer. It lets a web chat such as claude.ai search your project, read the code and propose changes. You don't copy code back and forth. You see each change as a diff, nothing on disk changes until you approve it, and you can undo it afterwards.
+
+It also helps when your coding agent reaches its usage limit: a web chat can carry on in the same project, with the same models if your plan there still has room. Some companies count agent and chat use together, so check yours.
+
+| Chat website | Status |
+|---|---|
+| Claude | Tested |
+| ChatGPT, Mistral, Perplexity, Grok | Sign-in is built in, not tested in a real chat yet |
+
+Your plan there must allow custom connectors. AI apps on your computer, such as Claude Code and Claude Desktop, can connect too. PeekFile needs Node.js 24 or later.
 
 ## Set up
 
@@ -19,27 +28,15 @@ npm run build
 npm install -g .
 ```
 
-Share a folder. Without `--propose`, the AI can only read it.
+Share your project. Without `--propose`, the AI can only read it.
 
 ```
-peekfile share "C:\Users\me\Documents\Notes" --as notes --propose
+peekfile share "C:\Users\me\Projects\shop" --propose
 ```
 
-Connect your AI app. This prints the command for Claude Code and the settings for Claude Desktop:
+Now connect [a web chat](#connect-a-web-chat) or [an app on your computer](#connect-an-app-on-your-computer).
 
-```
-peekfile connect
-```
-
-Open the review page and leave it running:
-
-```
-peekfile review
-```
-
-Then ask the AI something like "Read notes/todo.md and suggest a better order". Its suggestion appears on the review page.
-
-## Use it from a chat website
+## Connect a web chat
 
 Chat websites reach your computer over the internet, so this needs a tunnel. These steps use [Tailscale Funnel](https://tailscale.com/kb/1223/funnel). Requests stay encrypted until they arrive on your computer.
 
@@ -55,18 +52,33 @@ Chat websites reach your computer over the internet, so this needs a tunnel. The
    peekfile start --url https://my-pc.example.ts.net
    ```
 
-3. In the chat app, add a custom connector with the address that `peekfile start` shows. It ends in `/mcp`.
-4. The app opens a sign-in page that asks for a pairing code. Press "New pairing code" under Apps on the review page, or run `peekfile pair`, and type the code.
+3. In the chat, add a custom connector with the address that `peekfile start` shows. It ends in `/mcp`.
+4. The chat opens a sign-in page that asks for a pairing code. Press "New pairing code" under Apps on the review page, or run `peekfile pair`, and type the code.
+5. Ask something like "The cart total in my shop project is wrong. Find the bug and fix it". The fix appears on the review page.
 
 You approve changes on the review page, not in the chat. That page is never on the internet.
 
-These apps can sign in: Claude, ChatGPT, Mistral, Perplexity, Grok, and programs on your own computer. Others are refused.
+Only the chat websites in the table above and programs on your own computer can sign in. Others are refused.
 
 To cut access, press Disconnect under Apps, or run `peekfile revoke --all`. To take the computer off the internet, stop `peekfile start` and run `tailscale funnel reset`.
 
 If something does not work, run `peekfile doctor`. It checks the address from outside too.
 
 You can also use [your own relay and domain](docs/RELAY.md) instead of Tailscale Funnel.
+
+## Connect an app on your computer
+
+This needs no tunnel. It prints the command for Claude Code and the settings for Claude Desktop:
+
+```
+peekfile connect
+```
+
+Open the review page and leave it running:
+
+```
+peekfile review
+```
 
 ## Approve from your phone
 
