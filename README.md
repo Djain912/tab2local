@@ -72,7 +72,7 @@ You need [Node.js](https://nodejs.org) 24 or later. Tab2Local is used on Windows
 **1. Install Tab2Local**
 
 ```
-npm install -g https://github.com/Djain912/tab2local/releases/latest/download/tab2local.tgz
+npm install -g tab2local
 ```
 
 **2. Share your project.** Without `--propose`, the AI can only read it.

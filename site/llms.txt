@@ -16,7 +16,7 @@ Chat websites reach the computer through Tailscale Funnel, which is free for per
 ## Set it up
 
 ```
-npm install -g https://github.com/Djain912/tab2local/releases/latest/download/tab2local.tgz
+npm install -g tab2local
 tab2local share "C:\Users\me\Projects\shop" --propose
 tab2local start
 ```
