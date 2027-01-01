@@ -20,6 +20,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      # A test opens .env as ENV~1, and the drive of the runner has such short names switched off.
+      - run: 'fsutil 8dot3name set D: 0'
+        if: runner.os == 'Windows'
       - run: npm ci
       - run: npm run check
       - run: npm test
