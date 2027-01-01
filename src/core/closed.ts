@@ -19,8 +19,8 @@ const PACKAGES = /^(node_modules|bower_components|\.?venv|__pycache__)$/i;
 /** More than anyone looks through, and still a page that a browser shows at once. */
 const MAX_ROWS = 3000;
 
-/** Paths are compared like this, because Windows takes another case for the same file. */
-export const spell = (inside: string) => (process.platform === 'win32' ? inside.toLowerCase() : inside);
+/** Paths are compared like this, because Windows and macOS take another case for the same file. */
+export const spell = (inside: string) => (process.platform === 'linux' ? inside : inside.toLowerCase());
 
 function rulesOf({ db }: Store, folder: Folder): LinkRules & { reasonFor(inside: string[]): Reason | null } {
   const chosen = new Map(db.prepare('SELECT path, choice FROM link_choices WHERE root = ?').all(folder.path).map((row) => [row.path as string, row.choice as Choice]));

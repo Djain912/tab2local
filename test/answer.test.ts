@@ -54,7 +54,7 @@ describe('a change that was copied out of a chat', () => {
     setChoices(store, listFolders(store).find((f) => f.alias === 'shop')!.path, new Map([['a.txt', 'closed'], ['src', 'closed']]));
     for (const text of [edit('shop/a.txt', 'one\n2', 'x'), edit('shop/A.TXT', 'two', 'x'), edit('shop/src/cart.js', 'stop();', 'x'), edit('shop/src/new.js', '', 'x')]) {
       const told = refusal(text);
-      expect(told).toMatch(/is closed/);
+      expect(told).toMatch(process.platform === 'linux' ? /is closed|A\.TXT does not exist/ : /is closed/);
       expect(told).not.toMatch(/two|three|stop\(\)|const a/);
     }
   });

@@ -59,7 +59,7 @@ describe('propose', () => {
     ['no effect', () => [edit('a.txt', 'two', 'two')], /exactly as it is/],
     ['both edits and content', () => [{ ...edit('a.txt', 'two', '2'), content: 'x' }], /either edits or content/],
     ['neither', () => [{ path: 'notes/a.txt', base_sha256: null }], /either edits or content/],
-    ['same file twice through case', () => [edit('a.txt', 'two', '2'), { ...edit('a.txt', 'one', '1'), path: 'notes/A.TXT' }], process.platform === 'win32' ? /listed twice/ : /does not exist/],
+    ['same file twice through case', () => [edit('a.txt', 'two', '2'), { ...edit('a.txt', 'one', '1'), path: 'notes/A.TXT' }], process.platform === 'linux' ? /does not exist/ : /listed twice/],
     ['too large', () => [create('big.txt', 'x'.repeat(1024 * 1024 + 1))], /larger than 1 MB/],
     ['null byte', () => [create('c.txt', 'a\0b')], /cannot be stored/],
     ['broken unicode', () => [create('c.txt', 'a\ud800')], /cannot be stored/],

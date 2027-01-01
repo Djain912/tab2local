@@ -105,7 +105,7 @@ To update, run the command from step 1 again. If something does not work, run `t
 | **Automatic approval** | Off by default. You can turn it on for one folder. Risky files still wait for you |
 | **Pause all AI** | One button stops every AI at once |
 | **Background and autostart** | Runs without a terminal, and with Windows if you like |
-| **Phone** | Approve from your phone, over your own Tailscale network |
+| **Phone** | Approve from your phone, over your own Tailscale network. Not tried on a real phone yet |
 
 The [guide](docs/GUIDE.md) explains each of them, and lists [all commands](docs/GUIDE.md#commands).
 

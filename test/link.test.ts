@@ -232,7 +232,7 @@ describe('what the user keeps closed', () => {
     }
     expect((await ask(shop)).body).not.toMatch(/plan\.md|notes\.txt|private/i);
     renameSync(path.join(base, 'work', 'private'), path.join(base, 'work', 'PRIVATE'));
-    expect(await statusOf(shop, 'PRIVATE/plan.md'), 'the same folder on Windows').toBe(process.platform === 'win32' ? 404 : 200);
+    expect(await statusOf(shop, 'PRIVATE/plan.md'), 'the same folder on Windows and macOS').toBe(process.platform === 'linux' ? 200 : 404);
   });
 
   test('opens what the user unticked, but a secret only when they said so', async () => {
