@@ -55,7 +55,8 @@ The part that talks to the AI does not contain the code that writes your files. 
 | Claude | Signs in as a custom connector | Tested |
 | ChatGPT, Mistral, Perplexity, Grok | Signs in as a custom connector | Built in, not tried in a real chat yet |
 | DeepSeek, Qwen | Reading link and Copy button | Tested in the free web chats, with a small project |
-| Any other chat that can open web links, such as Kimi or Gemini | Reading link and Copy button | Not tried yet |
+| Any other chat that can open web links, such as Kimi | Reading link and Copy button | Not tried yet |
+| Gemini, which refuses the link | Your project as one file that you upload, and Copy button | Tested with a one-line change |
 | Claude Code, Claude Desktop | On your computer, without internet access | Built in, not tried in a live chat yet |
 
 To sign in, your plan at that website must allow custom connectors. If you try one of the others, please [say how it went](https://github.com/Djain912/tab2local/issues).
@@ -86,6 +87,7 @@ tab2local start
 
 - **Claude, ChatGPT, Mistral, Perplexity, Grok:** add the address from the terminal as a custom connector. It ends in `/mcp`. When the chat asks for a pairing code, run `tab2local pair`.
 - **DeepSeek, Qwen and others:** on the review page, open your project, choose "Reading link" and press "Make a link". Paste the text from there into the chat, with its web search turned on. When the chat answers with a change, press Copy on its code block.
+- **Gemini:** make a link in the same way, then choose "Give it your project as one file". Download the file, upload it to Gemini, and paste the text from that page. Changes come back with Copy too.
 - **Claude Code, Claude Desktop:** you need neither Tailscale nor `tab2local start`. Run `tab2local connect` to see the settings, and `tab2local review` to open the review page.
 
 **5. Ask for something**, for example "The cart total in my shop project is wrong. Find the bug and fix it". The change appears on the review page, where you approve or reject it.

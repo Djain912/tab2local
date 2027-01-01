@@ -37,6 +37,7 @@ What Tab2Local protects: the files in shared folders cannot change without your 
 ## What it does not protect from
 
 - **The AI provider.** Everything the AI reads goes there.
+- **A project that you downloaded as one file.** It holds what the reading link would show, without what opens a change. Tab2Local cannot end it like a link: whoever gets the file can read it for good. Delete it when you no longer need it.
 - **A reading link that gets around.** The chat website knows it, and so does everyone you show the chat to. Browsers and fetching services may keep it in their history. Tab2Local cannot tell who uses it.
 - **A closed file under a new name.** What you tick is remembered by its path. Renamed or copied to another place, it opens like any other file. Tick the folder it is in if that can happen. Patterns in `.gitignore`, such as `*.log`, are not understood, so look at the boxes.
 - **Someone who knows the code of a project and gets you to copy their text.** The code stays the same for a project, so an old chat that you share still shows it. A website can put text on your clipboard while it is open. The result is a proposal that you see first. In a folder with automatic approval it is written at once only if Chrome or Edge noted that it comes from the website of Claude, ChatGPT, DeepSeek, Qwen or Kimi. That does not help against hostile text inside a chat on such a website, for example one that somebody shared with you. The name of the AI on a change comes from the same note. Without it, the page says that the AI calls itself so.

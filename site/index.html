@@ -268,7 +268,7 @@
         <li class="local gate"><svg aria-hidden="true"><use href="#mark"/></svg><b>You approve</b><p>Or reject it and say what to do instead</p></li>
         <li class="local"><b>Your project</b><p>Only now the files change</p></li>
       </ol>
-      <div class="note"><p>For every chat whose web search can open a link, also on a free plan. Noticing what you copy works on Windows; on other systems you paste the change yourself.</p><p class="legend"><i></i> On your computer</p></div>
+      <div class="note"><p>For every chat whose web search can open a link, also on a free plan. Gemini cannot, so you upload your project there as one file. Noticing what you copy works on Windows; on other systems you paste the change yourself.</p><p class="legend"><i></i> On your computer</p></div>
     </div>
 
     <div class="way app">
@@ -483,7 +483,7 @@ shop-website/test/
     <fieldset class="pick" aria-labelledby="ask">
       <label><input type="radio" name="chat" data-way="sign" checked><svg aria-hidden="true"><use href="#claude"/></svg><b>Claude</b></label>
       <label><input type="radio" name="chat" data-way="sign"><svg aria-hidden="true"><use href="#chatgpt"/></svg><b>ChatGPT</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#gemini"/></svg><b>Gemini</b></label>
+      <label><input type="radio" name="chat" data-way="file"><svg aria-hidden="true"><use href="#gemini"/></svg><b>Gemini</b></label>
       <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#deepseek"/></svg><b>DeepSeek</b></label>
       <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#qwen"/></svg><b>Qwen</b></label>
       <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#kimi"/></svg><b>Kimi</b></label>
@@ -513,7 +513,7 @@ shop-website/test/
         <p>Leave out <code>--propose</code> if the AI should only read. You can also pick the folder on the review page.</p>
         <div class="code"><pre>tab2local share "C:\Users\me\Projects\shop" <span>--propose</span></pre></div>
       </li>
-      <li class="sign link">
+      <li class="sign link file">
         <h3>Start it</h3>
         <p>Install <a href="https://tailscale.com/download">Tailscale</a> and sign in first. Tab2Local then asks you once and gives your computer a public address. It also opens the review page.</p>
         <div class="code"><pre>tab2local start</pre></div>
@@ -528,7 +528,12 @@ shop-website/test/
         <p>On the review page, open your project, choose “Reading link” and press “Make a link”. Copy the text from there into the chat, turn on its web search, and write your question under it.</p>
         <div class="code"><pre>The cart total is wrong. Find the bug and fix it.</pre></div>
       </li>
-      <li class="link">
+      <li class="file">
+        <h3>Give your project to the chat</h3>
+        <p>Gemini cannot open links to your computer. On the review page, open your project, choose “Reading link” and press “Make a link”. There, download your project as one file. Upload it to Gemini, paste the text from the page, and write your question under it.</p>
+        <div class="code"><pre>The cart total is wrong. Find the bug and fix it.</pre></div>
+      </li>
+      <li class="link file">
         <h3>Press Copy</h3>
         <p>When the chat answers with a change, press Copy on its code block. Tab2Local opens the change, and you approve or reject it.</p>
       </li>
@@ -556,7 +561,7 @@ shop-website/test/
     <h2>Questions</h2>
     <div>
       <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">What does it cost?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Nothing. Tab2Local is free and open source under the Apache 2.0 license. The code is on <a href="https://github.com/Djain912/tab2local">GitHub</a>.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Which chats work?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Claude, ChatGPT, Grok, Mistral and Perplexity can sign in. Any other chat gets a reading link, and for that its web search must be able to open links. So far Claude, DeepSeek and Qwen were tried in real chats. The others use the same two ways, but were not tried yet.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Which chats work?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Claude, ChatGPT, Grok, Mistral and Perplexity can sign in. Any other chat gets a reading link, and for that its web search must be able to open links. Gemini refused the link, so you upload your project there as one file. So far Claude, DeepSeek, Qwen and Gemini were tried in real chats. The others were not tried yet.</p></div></details>
       <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Can I use a free chat?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Yes, with a reading link. This was tried in the free web chats of DeepSeek and Qwen. To sign in instead, your plan must allow custom connectors.</p></div></details>
       <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">What is MCP?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">The Model Context Protocol is an open standard that lets an AI chat use tools outside the chat. Tab2Local is such a server: it gives your web chat the tools to search and read your project and to propose changes to it.</p></div></details>
       <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Do my files go to a Tab2Local server?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">There is none. Tab2Local runs on your computer. What the AI reads goes to the company behind that AI, as with anything you type into its chat.</p></div></details>

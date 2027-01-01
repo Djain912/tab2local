@@ -2,6 +2,7 @@ import { readFileSync, renameSync, symlinkSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { bundle } from '../src/core/bundle.ts';
 import { setChoices, setPaused, startLink, stopLink } from '../src/core/auto.ts';
 import { type Choice } from '../src/core/closed.ts';
 import { listFolders, shareFolder, unshareFolder } from '../src/core/folders.ts';
@@ -259,6 +260,47 @@ describe('what the user keeps closed', () => {
   });
 });
 
+describe('the project as one file', () => {
+  const shop = () => listFolders(store).find((f) => f.alias === 'shop')!;
+
+  test('holds the same files as the link, and nothing that stays closed', async () => {
+    const KEY = '-----BEGIN RSA PRIVATE KEY-----\ntop-secret-5';
+    write(path.join(base, 'work'), { '.gitignore': 'dist\n', 'dist/out.js': 'top-secret-9', 'node_modules/p/i.js': 'top-secret-9', 'private/plan.md': 'top-secret-9', 'src/key.txt': KEY, 'config/.env': 'KEY=confirmed', 'empty.txt': '', 'no-end.txt': 'last', 'win.txt': 'a\r\nb\r\n', 'package-lock.json': '{}', 'Cargo.lock': 'x' });
+    write(path.join(base, 'work'), { 'logo.png': 'a\0b' });
+    symlinkSync(path.join(base, 'other'), path.join(base, 'work', 'way-out'), 'junction');
+    setChoices(store, shop().path, new Map<string, Choice>([['private', 'closed'], ['config/.env', 'secret']]));
+    const { text, files, left, closed, isWhole } = bundle(store, shop());
+    expect(text).not.toContain('top-secret');
+    expect(text, 'not even the names').not.toMatch(/private|dist\/|node_modules|way-out|shop\/\.env/);
+    expect(files.map((f) => f.path)).toEqual(['.gitignore', 'a.txt', 'config/.env', 'empty.txt', 'no-end.txt', 'src/cart.ts', 'win.txt'].map((name) => `shop/${name}`));
+    expect([left.sort(), isWhole]).toEqual([['shop/Cargo.lock', 'shop/logo.png', 'shop/package-lock.json', 'shop/src/key.txt'], true]);
+    for (const name of left) expect(text).toContain(name);
+    expect(text).toContain('4 more files or folders are not in here');
+    expect(closed.sort(), 'for the user').toEqual(['.env', 'dist', 'node_modules', 'private']);
+    expect(text).toContain('===== FILE shop/a.txt =====\nhello\n');
+    expect(text).toContain('===== FILE shop/empty.txt =====\n\n===== FILE shop/no-end.txt =====\nlast\n\n===== FILE shop/src/cart.ts');
+    const address = link();
+    for (const { path: name } of files) expect(text, name).toContain(`===== FILE ${name} =====\n${contentOf((await ask(`${address}/${name}`)).body)}`);
+  });
+
+  test('has a limit for its size and for the time it takes', () => {
+    write(path.join(base, 'work'), { 'big1.txt': 'x'.repeat(1_900_000), 'big2.txt': 'x'.repeat(1_900_000), 'big3.txt': 'x'.repeat(1_900_000), 'huge.txt': 'x'.repeat(3_000_000) });
+    const { text, left } = bundle(store, shop());
+    expect(text.length).toBeLessThan(4_010_000);
+    expect(left).toEqual(['shop/big3.txt', 'shop/huge.txt']);
+    expect(text, 'a small one still fits').toContain('FILE shop/src/cart.ts');
+    const none = bundle(store, shop(), -1);
+    expect([none.files, none.isWhole]).toEqual([[], false]);
+    expect(none.text).toContain('only a part of the project');
+  });
+
+  test('is not made of a folder that is gone', () => {
+    const folder = shop();
+    renameSync(path.join(base, 'work'), path.join(base, 'moved'));
+    expect(() => bundle(store, folder)).toThrow(/cannot be found/);
+  });
+});
+
 describe('a visitor with the link cannot keep the computer busy', () => {
   test('with an endless path', async () => {
     const shop = link();
@@ -323,6 +365,38 @@ describe('on the review page', () => {
     const log = readFileSync(path.join(store.dir, 'audit.log'), 'utf8');
     expect(log).toMatch(/"action":"start-link","on":\["shop"\]/);
     expect(log).toMatch(/"action":"stop-link","on":\["shop"\]/);
+  });
+
+  test('the project is downloaded as one file while the link is on', async () => {
+    setMeta(store, 'public_url', origin);
+    const post = (form: Record<string, string>, from = local) => ask(`${local}/folder/shop/download`, { method: 'POST', headers: { cookie, origin: from }, form });
+    const token = tokenIn((await get('/folder/shop/link')).body);
+    expect(await get('/folder/shop/file'), 'without a link').toMatchObject({ status: 303, headers: { location: '/folder/shop/link' } });
+    expect((await post({ token })).body).not.toContain('hello');
+    link();
+    expect((await get('/folder/shop/link')).body).toContain('href="/folder/shop/file"');
+    const page = (await get('/folder/shop/file')).body;
+    expect(page).toMatch(/2 files, about \d+ tokens\./);
+    expect(page).toContain('TAB2LOCAL ');
+    expect(page, 'a chat that gets the file cannot open the link').not.toMatch(/\/read\//);
+    expect(page).not.toContain('32,000');
+    expect(page, 'or nobody knows why the chat does not find it').toMatch(/Closed, so the chat knows nothing of them: \.env\. If/);
+    const { status, headers, body } = await post({ token });
+    expect([status, headers['content-type'], headers['content-disposition']]).toEqual([200, 'text/plain; charset=utf-8', expect.stringMatching(/^attachment; filename="shop-\d{4}-\d\d-\d\d-\d{4}\.txt"$/)]);
+    expect(headers).toMatchObject({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    expect(body).toContain('===== FILE shop/a.txt =====\nhello\n');
+    expect(body, 'what opens a change is only in the text that the user pastes').not.toMatch(/TAB2LOCAL [0-9A-F]{12}/);
+    expect((await get('/folder/shop/download')).status).toBe(405);
+    expect((await post({})).status, 'no token').toBe(403);
+    expect((await post({ token }, 'https://evil.example')).status).toBe(403);
+    expect((await ask(`${local}/folder/shop/file`)).status, 'not signed in').toBe(401);
+    expect((await ask(`${origin}/folder/shop/file`)).status, 'not on the internet').toBe(404);
+    expect(readFileSync(path.join(store.dir, 'audit.log'), 'utf8')).toMatch(/"by":"user","action":"download","on":\["shop"\],"result":"ok"/);
+
+    write(path.join(base, 'work'), { 'src/very-large.txt': 'word '.repeat(30_000) });
+    const large = (await get('/folder/shop/file')).body;
+    expect(large).toContain('32,000 tokens');
+    expect(large, 'folders first, because one tick closes them').toMatch(/<li>src\/, about 43,000 tokens<\/li>\n<li>a\.txt, about 2 tokens/);
   });
 
   describe('the files that stay closed are ticked', () => {
@@ -425,11 +499,15 @@ describe('on the review page', () => {
     expect(await page()).not.toContain('Make a link');
     expect(await press('start-link')).toBe(403);
     expect(await press('keep-closed')).toBe(403);
+    expect(await press('download')).toBe(403);
+    expect((await ask(`${local}/folder/shop/file`, { headers: { ...from, cookie: phone } })).status).toBe(403);
     expect((await ask(`${local}/folder/shop/files`, { headers: { ...from, cookie: phone } })).status).toBe(403);
     expect(await page()).not.toContain('/files');
     expect(listLinks(store)).toEqual([]);
     const shop = link();
     expect(await page()).not.toContain(shop);
+    expect(await page()).not.toContain('/shop/file');
+    expect(await press('download')).toBe(403);
     expect(await press('stop-link')).toBe(303);
     expect(listLinks(store)).toEqual([]);
   });

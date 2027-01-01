@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type http from 'node:http';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { messageFor, problemOf, takeAnswer } from '../src/core/answer.ts';
+import { fileMessageFor, messageFor, problemOf, takeAnswer } from '../src/core/answer.ts';
 import { approve, undo } from '../src/core/apply.ts';
 import { setAccess, setChoices, setPaused, startLink, stopLink } from '../src/core/auto.ts';
 import { changeFiles, changeHash, closePending, getChange, listHistory, listWaiting } from '../src/core/changes.ts';
@@ -118,6 +118,7 @@ describe('a change that was copied out of a chat', () => {
     isIgnored('a wrong code', good.replace(code(), 'ABCDEF012345'));
     isIgnored('a code in other words', `The code is ${code()}, TAB2LOCAL x`);
     isIgnored('the text for the chat, which shows the form', message());
+    isIgnored('the text for a chat that gets the file', fileMessageFor(store, listFolders(store).find((f) => f.alias === 'shop')!));
     isIgnored('the same with other line ends', `${message().replaceAll('\n', '\r\n')}\r\n\r\nAdd a button.`);
     isIgnored('the code of a project without a link', good.replace(code(), code('other')));
     isIgnored('far too much', `${good}\n${'x'.repeat(3_000_001)}`);
@@ -275,6 +276,10 @@ describe('on the review page', () => {
     expect(page).toContain('does not fit');
     expect(page).toContain('shop/&lt;b&gt;.txt');
     expect(page).toMatch(/read\/[0-9a-f]{32}\?v=\w+/);
+    const forFile = await get('/folder/shop/refused?file');
+    expect(forFile).toContain('shop/&lt;b&gt;.txt');
+    expect(forFile).toContain('newest file I attached');
+    expect(forFile, 'Gemini answers only that it cannot open the link').not.toMatch(/\/read\//);
   });
 
   test('a folder with automatic approval changes at once, and no page opens', async () => {
@@ -298,10 +303,13 @@ describe('on the review page', () => {
       expect(await get(opened[i]!), site).toContain('The browser did not say');
     }
     expect(onDisk('a.txt')).toBe(before);
+    copy!(edit('shop/a.txt', 'three', '3'), 'gemini.google.com');
+    expect(await get(`/change/${waiting().find((c) => c.client === 'chat at gemini.google.com')!.id}`)).toMatch(/Proposed by <b>Gemini<\/b>/);
+    expect(onDisk('a.txt'), 'Gemini is not on the list that the user agreed to').toBe(before);
     expect(await get(opened[0]!), 'its own word for it').toContain('<b>Claude</b>, as it calls itself,');
     copy!(answer(`FILE shop/a.txt\n${block('two', 'six')}`));
     expect(opened, 'no more than five pages in a minute').toHaveLength(5);
-    expect(waiting()).toHaveLength(6);
+    expect(waiting()).toHaveLength(7);
   });
 
   test('what the user carries back to the chat shows what was invisible, and needs a link that works', async () => {

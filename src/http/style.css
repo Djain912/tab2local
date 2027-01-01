@@ -111,6 +111,7 @@ i { font-style: normal; color: var(--soft); }
 .ai.deepseek { background: #3b52cc; }
 .ai.qwen { background: #7a3cc2; }
 .ai.kimi { background: #0b6a94; }
+.ai.gemini { background: #2f5fb8; }
 .ai.mistral { background: #8a5600; }
 .ai.perplexity { background: #0d6c78; }
 .ai.grok { background: #3d4350; }

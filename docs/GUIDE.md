@@ -54,6 +54,19 @@ Under "What stays closed" on the same page, "Choose files" shows your project wi
 
 "What was opened" on the same page shows which files the chat really opened. Chats sometimes say that they read a page when they did not.
 
+### Gemini, and other chats that cannot open the link
+
+Gemini fetches the page of a reading link and then says that it cannot access it. Google [does not support](https://ai.google.dev/gemini-api/docs/url-context#limitations) the addresses of tunnel services in its link reader, and the public address of Tab2Local is one. Such a chat can get your project as one file instead:
+
+1. Make a reading link as above. Tab2Local only looks for copied changes while it is on. You do not have to give the link to anyone.
+2. On the same page, choose "Give it your project as one file" and press Download.
+3. Upload the file to the chat, paste the text from the page, and write your question under it.
+4. When the chat answers with a change, press Copy on its code block, as with a link. A change from Gemini always waits for you, also in a project that applies changes automatically.
+
+The file holds what the link would show, so the same files stay closed. Pictures, files over 2 MB and lists such as `package-lock.json` are only named in it. It does not change with your project: after a change, download a new one and upload it to the same chat.
+
+Chats only take in so much at once. On 1 January 2027, Gemini [named](https://support.google.com/gemini/answer/16275805) 32,000 tokens without a paid plan, which is about 110 KB of text. The page shows how large your project is and which parts are the largest. Close what the chat does not need under "Choose files". That counts for the link too.
+
 If a change cannot be used, for example because the chat read an old version of a file, nothing is written. A page then shows what does not fit, and what to send back to the chat.
 
 Noticing what you copy works on Windows. On other systems, or if nothing happens, use "Paste it yourself" on the same page. While a link is on, Tab2Local looks at each text you copy on this computer. It takes only text in its own form with the code of that project, and the name of the website it is from, which Chrome and Edge tell it. So the history shows the right AI, even if the chat gives a wrong name. Everything else is forgotten at once. Text that a password manager marks as private for programs like this is not read at all.
@@ -178,6 +191,7 @@ One limit on Windows: an approved file is replaced by a new one that gets the pe
 ## If something does not work
 
 - **A chat website will not connect.** Only Claude, ChatGPT, Mistral, Perplexity and Grok can sign in. For any other chat, use a [reading link](#chats-without-connectors).
+- **Claude shows the logo of Tailscale.** That is normal. Claude takes the logo from the main domain of the address, here `ts.net`, and [not from the connector](https://github.com/anthropics/claude-ai-mcp/issues/152). Only [your own domain](RELAY.md) changes that for now. The name next to it is the one you typed when you added the connector.
 - **Nothing appears for approval.** Proposed changes wait on the review page; open it with `tab2local review`. Nothing is written to your files until you approve the change there.
 - **A change says it is conflicted.** The file changed after the AI read it. Ask the AI to read the file again and send the change again; the old proposal is not applied.
 - **A link or connector does not answer.** Run `tab2local doctor` to check ports, the tunnel, the certificate and the metadata. The computer must be on and Tab2Local running, and a reading link stops working after its expiry time.

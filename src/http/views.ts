@@ -1,5 +1,6 @@
 import type { App } from '../auth/apps.ts';
 import { type ChangeFile, type ChangeSummary, EXPIRES_MS, type Project, type Status } from '../core/changes.ts';
+import type { Bundle } from '../core/bundle.ts';
 import type { listRows, Reason, Row } from '../core/closed.ts';
 import { compareWords, countLines, DIFF_MS, type DiffLine, diffFiles, type Part } from '../core/diff.ts';
 import { ACCESS, type Access, accessOf, type Place } from '../core/folders.ts';
@@ -141,6 +142,7 @@ const AIS: [RegExp, string][] = [
   [/^chat at (\w+\.)?deepseek\.com$/, 'DeepSeek'],
   [/^chat at (\w+\.)?qwen\.ai$/, 'Qwen'],
   [/^chat at (\w+\.)?kimi\.(com|ai)$/, 'Kimi'],
+  [/^chat at gemini\.google\.com$/, 'Gemini'],
   [/^ai.*: claude-code$/, 'Claude Code'],
   [/^ai.*: claude-ai$/, 'Claude Desktop'],
   [/^ai.*: codex-mcp-client$/, 'Codex'],
@@ -354,6 +356,7 @@ ${
 <h2><span class="step">1</span> Start the chat</h2>
 <p>Click the box to select its text, press Ctrl+C, and paste it into the chat. Turn on web search there, and Thinking if the chat has it. Write your question under the text.</p>
 <pre class="copy long" tabindex="0">${attribute(message)}</pre>
+<p>Gemini cannot open the link. <a href="/folder/${folder.alias}/file">Give it your project as one file</a> instead. This also works for other chats that take files.</p>
 </section>
 <section class="card">
 <h2><span class="step">2</span> When the chat sends a change</h2>
@@ -394,7 +397,7 @@ ${
 </div>`
     : `<section class="card">
 <h2>For chats without connectors</h2>
-<p>For chats that cannot connect to Tab2Local, such as DeepSeek and Qwen. You paste a link into the chat, and the chat opens the files it needs.</p>
+<p>For chats that cannot connect to Tab2Local, such as DeepSeek and Qwen. You paste a link into the chat, and the chat opens the files it needs. Gemini cannot open it, so you upload your project there as one file.</p>
 <ul class="points">
 <li>Whoever has the link can read this project without signing in. Nobody can change anything with it.</li>${
   folder.mode === 'read' ? '' : '\n<li>The chat answers with changes in a form that Tab2Local knows. You copy them in the chat. For that, Tab2Local looks at each text you copy while the link is on. It keeps only changes for this project.</li>'
@@ -410,6 +413,56 @@ ${
 }
 </section>`;
   return page(`Reading link of ${show(folder.alias)}`, `/folder/${folder.alias}`, frame, `${projectTop(folder, '/link', frame)}\n${openNote(secrets)}${body}`, link ? (visits.length > 0 ? 10 : 30) : 0);
+}
+
+/** What Gemini takes in at once without a paid plan, by support.google.com/gemini/answer/16275805 on 1 January 2027. Room for the chat itself is taken off. */
+const FREE_TOKENS = 25_000;
+/** Code has a little over three characters in a token. */
+const tokensOf = (chars: number) => Math.ceil(chars / 3.5);
+const about = (chars: number) => `about ${Number(tokensOf(chars).toPrecision(2)).toLocaleString('en')} tokens`;
+
+/** The project as one file, for chats that take files but cannot open the link. */
+export function filePage(folder: Folder, { text, files, left, closed, isWhole }: Bundle, message: string, secrets: string[], frame: Frame): string {
+  // What is right below the project, because one tick closes a whole folder.
+  const sizes = new Map<string, number>();
+  for (const { path, chars } of files) {
+    const [, top = '', ...rest] = path.split('/');
+    const name = rest.length > 0 ? `${top}/` : top;
+    sizes.set(name, (sizes.get(name) ?? 0) + chars);
+  }
+  const largest = [...sizes].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  return page(
+    `${show(folder.alias)} as one file`,
+    `/folder/${folder.alias}`,
+    frame,
+    `<p class="crumb"><a href="/folder/${folder.alias}/link">Reading link of ${show(folder.alias)}</a></p>
+<h1>Your project as one file</h1>
+${openNote(secrets)}<p>For Gemini and other chats that take files but cannot open the link. The same files stay closed as for the link.</p>
+<section class="card">
+<h2><span class="step">1</span> Download the file</h2>
+<p>${count(files.length, 'file')}, ${about(text.length)}.${left.length > 0 ? ` ${left.length} not in it: pictures and others that are not text, very large ones, lists that package managers write, or what looks like a key.` : ''}</p>
+${closed.length > 0 ? `<p>Closed, so the chat knows nothing of them: ${closed.toSorted((a, b) => a.split('/').length - b.split('/').length).slice(0, 12).map(showPath).join(', ')}${closed.length > 12 ? ` and ${closed.length - 12} more` : ''}. If it needs one of them, untick it under “Choose files”.</p>\n` : ''}${isWhole ? '' : '<p class="note">This is only a part of your project. Reading all of it took too long. Close what the chat does not need.</p>\n'}${
+      tokensOf(text.length) > FREE_TOKENS
+        ? `<div class="note"><p>Gemini takes in about 32,000 tokens at once if you have no paid plan, and the chat itself needs some of them. It may miss parts of this file. Use “Choose files” to close what the chat does not need. The largest are:</p>
+<ul class="points">${largest.map(([name, chars]) => `<li>${show(name)}, ${about(chars)}</li>`).join('\n')}</ul></div>\n`
+        : ''
+    }<div class="bar"><form method="post" action="/folder/${folder.alias}/download">${hidden(frame)}<button class="main">Download</button></form><a href="/folder/${folder.alias}/files">Choose files</a></div>
+<p class="meta">The file stays as it is when your project changes. Then download a new one and upload it to the same chat.</p>
+</section>
+<section class="card">
+<h2><span class="step">2</span> Start the chat</h2>
+<p>Upload the file there. Then click the box to select its text, press Ctrl+C, and paste it into the chat. Write your question under the text.</p>
+<pre class="copy long" tabindex="0">${attribute(message)}</pre>
+</section>
+<section class="card">
+<h2><span class="step">3</span> When the chat sends a change</h2>
+${
+      folder.mode === 'read'
+        ? `<p>This project is read only, so nothing happens. You can allow changes in its <a href="/folder/${folder.alias}/settings">settings</a>. Then give the chat the new text from here.</p>`
+        : `<p>Press Copy on its code block while the reading link is on. Tab2Local notices that and opens the change, so that you can approve or reject it.${folder.auto ? ' This project applies changes automatically, but one from Gemini still waits for you.' : ''} Nothing happened? <a href="/folder/${folder.alias}/paste">Paste it yourself</a>.</p>`
+    }
+</section>`,
+  );
 }
 
 const REASONS: Record<Reason, string> = { secret: 'looks like a secret', packages: 'packages', ignored: 'in .gitignore' };
@@ -476,7 +529,7 @@ export function confirmPage(folder: Folder, secrets: string[], form: URLSearchPa
 }
 
 /** What the user sees when a copied change does not fit. `reply` is for the chat, which has to correct it. */
-export function refusedPage(folder: Folder, reply: string, frame: Frame): string {
+export function refusedPage(folder: Folder, reply: string, isFile: boolean, frame: Frame): string {
   return page(
     `Change for ${show(folder.alias)} not used`,
     `/folder/${folder.alias}`,
@@ -491,6 +544,7 @@ export function refusedPage(folder: Folder, reply: string, frame: Frame): string
 <li>Press Copy on the code block of the new answer. The change then opens here.</li>
 </ol>
 <pre class="copy" tabindex="0">${carried(reply)}</pre>
+<p>${isFile ? `This text is for a chat that got your project as one file. <a href="/folder/${folder.alias}/refused">Show the one for the reading link</a>` : `Did you upload your project as one file, for example to Gemini? <a href="/folder/${folder.alias}/refused?file">Show the text for that</a>`}</p>
 </section>`,
   );
 }

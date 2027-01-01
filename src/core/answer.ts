@@ -29,8 +29,8 @@ const SEARCH = '<<<<<<< SEARCH';
 const MIDDLE = '=======';
 const REPLACE = '>>>>>>> REPLACE';
 const END = 'END TAB2LOCAL';
-/** The text for the chat starts with this and shows the form of a change. What holds it is never taken for a change. */
-const OPENING = 'Use your web tool to open this public page, which needs no sign-in:';
+/** Stands in the text for the chat, right above an example of a change. What holds it is never taken for a change. */
+const FORM = 'When I ask for a change, answer with one code block in exactly this form.';
 
 /** Shows that a text is meant for this project. It is in no page that the link opens, and stays the same when the link is renewed, so a chat can go on. */
 const codeOf = (store: Store, folder: Folder) => sign(store, `change:${folder.path}`).slice(0, 12).toUpperCase();
@@ -38,15 +38,21 @@ const codeOf = (store: Store, folder: Folder) => sign(store, `change:${folder.pa
 /** An address of the list that the chat has not opened yet. Some chats keep what they opened, and would use an old copy. */
 const fresh = (address: string) => `${address}?v=${Date.now().toString(36)}`;
 
-/** What the user pastes into the chat. */
-export function messageFor(store: Store, folder: Folder, address: string): string {
-  const reading = `${OPENING} ${fresh(address)}
+/** What the user pastes into a chat that opens the link. */
+export const messageFor = (store: Store, folder: Folder, address: string) => `Use your web tool to open this public page, which needs no sign-in: ${fresh(address)}
 It lists the files of my project, each with its address. Then open the files you need before you answer.
-Name the files you opened. If an address does not open, say so and do not guess what is in it.`;
-  if (folder.mode === 'read') return reading;
-  return `${reading}
+Name the files you opened. If an address does not open, say so and do not guess what is in it.${formOf(store, folder)}`;
 
-When I ask for a change, answer with one code block in exactly this form. A program on my computer reads it.
+/** What the user pastes into a chat that got the project as one file. */
+export const fileMessageFor = (store: Store, folder: Folder) => `The attached text file holds my project ${folder.alias}. Each file of the project starts in it with a line "===== FILE" and its path. Read the files you need in it before you answer.
+Name the files you read. If something is not in there, say so and do not guess. If I attach a newer one later, use only that.${formOf(store, folder)}`;
+
+/** How the chat has to write a change. Nothing if it may only read. */
+function formOf(store: Store, folder: Folder): string {
+  if (folder.mode === 'read') return '';
+  return `
+
+${FORM} A program on my computer reads it.
 
 \`\`\`\`text
 TAB2LOCAL ${codeOf(store, folder)}
@@ -61,7 +67,7 @@ ${REPLACE}
 ${END}
 \`\`\`\`
 
-- Copy the SEARCH lines exactly as the page shows them, with the spaces at their start. Do not split, join or reformat lines. Take enough of them that they occur only once in the file.
+- Copy the SEARCH lines exactly as they are in the file, with the spaces at their start. Do not split, join or reformat lines. Take enough of them that they occur only once in the file.
 - For more places in a file, repeat the part from SEARCH to REPLACE. For more files, repeat it from FILE, up to ${MAX_FILES} files in the same code block.
 - For a new file, leave nothing between SEARCH and ${MIDDLE}. Files cannot be deleted or renamed.
 - Keep the four backticks around the code block, because a file can have three.`;
@@ -198,12 +204,12 @@ export const problemOf = ({ db }: Store, alias: string) => (db.prepare('SELECT p
 /** What the user sends to the chat after the files changed. It cannot notice that by itself. */
 export const updateFor = (address: string) => `My files changed since you read them. Open ${fresh(address)} and then, from there, the files you need again. Use only what they say now.`;
 
-/** What the user sends back to the chat when its change could not be used. */
-export const replyFor = (problem: string, address: string) => `Tab2Local could not use your change, and nothing was written:
+/** What the user sends back to the chat when its change could not be used. Without an address, the chat has the project as one file. */
+export const replyFor = (problem: string, address?: string) => `Tab2Local could not use your change, and nothing was written:
 
 ${problem}
 
-Open ${fresh(address)} and then, from there, the files again. Send the whole change once more in the same form, with all of its files.`;
+${address ? `Open ${fresh(address)} and then, from there, the files again.` : 'Look at these files again in the newest file I attached.'} Send the whole change once more in the same form, with all of its files.`;
 
 /** Whether a copied change could be used now. Otherwise nobody has to look at what the user copies. */
 export function canTake(store: Store): boolean {
@@ -217,7 +223,7 @@ export function canTake(store: Store): boolean {
  * and names the AI if it is known. What the chat calls itself can be wrong, so it only counts without a site: DeepSeek wrote ChatGPT.
  */
 export function takeAnswer(store: Store, text: string, site = ''): { alias: string; id: string | null } | null {
-  if (!text.includes('TAB2LOCAL ') || text.length > MAX_CHARS || text.includes(OPENING) || isPaused(store)) return null;
+  if (!text.includes('TAB2LOCAL ') || text.length > MAX_CHARS || text.includes(FORM) || isPaused(store)) return null;
   for (const folder of listFolders(store)) {
     const { alias } = folder;
     const code = codeOf(store, folder);

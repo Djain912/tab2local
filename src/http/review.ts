@@ -3,11 +3,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { listApps, revokeApps } from '../auth/apps.ts';
 import { createPairingCode } from '../auth/pairing.ts';
-import { canTake, messageFor, problemOf, replyFor, takeAnswer, updateFor } from '../core/answer.ts';
+import { canTake, fileMessageFor, messageFor, problemOf, replyFor, takeAnswer, updateFor } from '../core/answer.ts';
 import { approve, giveUp, recover, undo, undoSession } from '../core/apply.ts';
 import { audit } from '../core/audit.ts';
 import { applyAutomatic, setAccess, setChoices, setPaused, startLink, stopLink } from '../core/auto.ts';
 import { type ChangeFile, changeFiles, changeHash, closePending, countSessions, getChange, listHistory, listProjects, listSession, listWaiting } from '../core/changes.ts';
+import { bundle } from '../core/bundle.ts';
 import { type Choice, listRows, looksSecret, openSecrets } from '../core/closed.ts';
 import { ACCESS, type Access, accessOf, checkFolder, isPaused, listFolders, shareFolder, unshareFolder } from '../core/folders.ts';
 import { listLinks, listVisits } from '../core/link.ts';
@@ -18,7 +19,7 @@ import { forgetRuns, listRuns } from '../core/runs.ts';
 import { similarTo } from '../core/search.ts';
 import { getMeta, setMeta, sign, type Store } from '../core/store.ts';
 import { sha256 } from '../core/text.ts';
-import { appsPage, changePage, confirmPage, filesPage, type Frame, historyPage, homePage, linkPage, MAX_MESSAGE, messagePage, pastePage, pinPage, projectPage, refusedPage, sessionPage, settingsPage, sharePage, show } from './views.ts';
+import { appsPage, changePage, confirmPage, filePage, filesPage, type Frame, historyPage, homePage, linkPage, MAX_MESSAGE, messagePage, pastePage, pinPage, projectPage, refusedPage, sessionPage, settingsPage, sharePage, show } from './views.ts';
 import { HttpError, readForm, STYLE } from './web.ts';
 
 export const HOST = '127.0.0.1';
@@ -73,7 +74,7 @@ function useLogin({ db }: Store, key: string): boolean {
 }
 
 /** The page to go back to. It comes from the browser, so anything unknown leads to the first page. */
-const pageOf = (path = '') => /^\/((change|session)\/[0-9a-f]{12}|folder\/[a-z0-9_-]{1,32}(\/(settings|link|refused|files))?|history|apps|share)?(?=\/|$)/.exec(path)?.[0] ?? '/';
+const pageOf = (path = '') => /^\/((change|session)\/[0-9a-f]{12}|folder\/[a-z0-9_-]{1,32}(\/(settings|link|refused|files?))?|history|apps|share)?(?=\/|$)/.exec(path)?.[0] ?? '/';
 
 /** What a session is signed for. A device that used the PIN is signed out by the next PIN. */
 const purpose = (phone: Phone | null) => (phone ? `phone:${phone.made}` : 'session');
@@ -126,7 +127,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
 
   const [, section = '', id = '', action, extra] = url.pathname.split('/');
   const isAction = section === 'change' && ['approve', 'reject', 'undo', 'giveup'].includes(action ?? '') && extra === undefined;
-  const isOther = ['/apps/pair', '/apps/disconnect', '/theme', '/pause', '/share/add'].includes(url.pathname) || (((section === 'folder' && ['access', 'unshare', 'forget', 'start-link', 'stop-link', 'take', 'keep-closed'].includes(action ?? '')) || (section === 'session' && action === 'undo')) && extra === undefined);
+  const isOther = ['/apps/pair', '/apps/disconnect', '/theme', '/pause', '/share/add'].includes(url.pathname) || (((section === 'folder' && ['access', 'unshare', 'forget', 'start-link', 'stop-link', 'take', 'keep-closed', 'download'].includes(action ?? '')) || (section === 'session' && action === 'undo')) && extra === undefined);
   const isPin = phone !== null && url.pathname === '/pin';
   if (req.method !== (isAction || isOther || isPin ? 'POST' : 'GET')) throw new HttpError(405, 'That is not possible here.');
 
@@ -204,7 +205,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     audit(store.dir, { by: 'user', action: 'disconnect', on, result: 'ok' });
     return redirect('/apps');
   }
-  if (section === 'folder' && extra === undefined && (action === undefined || action === 'settings' || action === 'link' || action === 'paste' || action === 'refused' || action === 'files' || isOther)) {
+  if (section === 'folder' && extra === undefined && (action === undefined || action === 'settings' || action === 'link' || action === 'paste' || action === 'refused' || action === 'files' || action === 'file' || isOther)) {
     const folder = listFolders(store).find((f) => f.alias === id);
     if (!folder) throw new HttpError(404, 'No shared folder has this name.');
     if (action === undefined) {
@@ -220,13 +221,23 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
       const problem = phone ? '' : problemOf(store, id);
       if (action === 'link') return send(200, linkPage(folder, address, messageFor(store, folder, page), updateFor(page), problem !== '', listVisits(store, id), openSecrets(store, folder), frame()));
       // Without a link there is nothing to send the chat back to.
-      return problem && link ? send(200, refusedPage(folder, replyFor(problem, page), frame())) : redirect(`/folder/${id}/link`);
+      return problem && link ? send(200, refusedPage(folder, replyFor(problem, url.searchParams.has('file') ? undefined : page), url.searchParams.has('file'), frame())) : redirect(`/folder/${id}/link`);
     }
     if (action === 'paste' || action === 'take') {
       if (phone) throw new HttpError(403, 'Changes are only pasted on the computer that runs Tab2Local.');
       if (action === 'paste') return send(200, pastePage(folder, frame()));
       const taken = takeAnswer(store, form.get('answer') ?? '');
       return taken ? redirect(pageFor(taken)) : send(400, pastePage(folder, frame(), 'There is no change for this project in that text.'));
+    }
+    if (action === 'file' || action === 'download') {
+      if (phone) throw new HttpError(403, 'A project is only put into one file on the computer that runs Tab2Local.');
+      // Without a link, Tab2Local does not look for the changes that the chat sends back.
+      if (!listLinks(store).some((l) => l.alias === id)) return redirect(`/folder/${id}/link`);
+      const made = bundle(store, folder);
+      if (action === 'file') return send(200, filePage(folder, made, fileMessageFor(store, folder), openSecrets(store, folder), frame()));
+      audit(store.dir, { by: 'user', action, on: [id], result: 'ok' });
+      const time = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace(':', '').replace('T', '-');
+      return send(200, made.text, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${id}-${time}.txt"` });
     }
     const log = (what: string) => audit(store.dir, { by: 'user', action: what, on: [id], result: 'ok' });
     if (action === 'start-link' || action === 'stop-link') {

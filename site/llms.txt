@@ -8,6 +8,7 @@ It is for people who want to use a web chat on a local project without copying c
 
 - Sign-in as a custom connector: Claude (tested), ChatGPT, Mistral, Perplexity and Grok (built in, not tried in a real chat yet). The user's plan at that website must allow custom connectors.
 - Reading link and Copy button: for chats without connectors that can open web pages. Tested in the free web chats of DeepSeek and Qwen. The chat opens the files through a secret address that works for 4 hours, and the user copies its change back with one click.
+- The project as one file: for Gemini, which refuses the link because Google's link reader does not support tunnel addresses. The user downloads the file, uploads it to the chat, and copies changes back in the same way (tested with a one-line change). Gemini takes in about 32,000 tokens at once without a paid plan, so a larger project has to be cut down to what the chat needs.
 - On the same computer, without internet access: Claude Code and Claude Desktop (built in, not tried in a live chat yet).
 
 Chat websites reach the computer through Tailscale Funnel, which is free for personal use. There is no Tab2Local server.
