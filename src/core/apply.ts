@@ -10,12 +10,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { audit } from './audit.ts';
 import { type ChangeFile, changeFiles, changeHash, type ChangeSummary, getChange, listSession, MAX_FILE_BYTES, moveStatus, type Status } from './changes.ts';
 import { listFolders } from './folders.ts';
-import { fsError, PeekError, type Resolved, resolvePath, Unavailable } from './pathguard.ts';
+import { fsError, UserError, type Resolved, resolvePath, Unavailable } from './pathguard.ts';
 import { readBytes } from './read.ts';
 import { type Store, transaction } from './store.ts';
 
 /** The files on disk are no longer the ones the proposal was made for. */
-class Conflict extends PeekError {}
+class Conflict extends UserError {}
 
 /** One apply or undo at a time across all processes. The system drops this lock if a process dies. */
 function withLock<T>(store: Store, run: () => T): T {
@@ -24,7 +24,7 @@ function withLock<T>(store: Store, run: () => T): T {
     lock.exec('BEGIN EXCLUSIVE');
   } catch {
     lock.close();
-    throw new PeekError('PeekFile is busy applying another change. Try again in a moment.');
+    throw new UserError('Tab2Local is busy applying another change. Try again in a moment.');
   }
   try {
     return run();
@@ -39,7 +39,7 @@ function withRetry<T>(run: () => T): T {
     try {
       return run();
     } catch (error) {
-      const cause = (error instanceof PeekError ? error.cause : error) as NodeJS.ErrnoException | undefined;
+      const cause = (error instanceof UserError ? error.cause : error) as NodeJS.ErrnoException | undefined;
       if (attempt === 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(cause?.code ?? '')) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     }
@@ -49,23 +49,23 @@ function withRetry<T>(run: () => T): T {
 /** What to tell the user. An unexpected error can hold disk paths, so its details go to the terminal only. */
 function reasonOf(error: unknown, shown: string): string {
   try {
-    return (error instanceof PeekError ? error : fsError(error, shown)).message;
+    return (error instanceof UserError ? error : fsError(error, shown)).message;
   } catch {
     console.error(error);
     return 'An unexpected error stopped this.';
   }
 }
 
-const tempPath = (change: string, file: ChangeFile, real: string) => path.join(path.dirname(real), `.peekfile-${change}-${file.n}.tmp`);
+const tempPath = (change: string, file: ChangeFile, real: string) => path.join(path.dirname(real), `.tab2local-${change}-${file.n}.tmp`);
 
-/** Stands for a folder or a file too large to be any version PeekFile stores, so it never compares as equal. */
+/** Stands for a folder or a file too large to be any version Tab2Local stores, so it never compares as equal. */
 const SOMETHING_ELSE = Buffer.alloc(MAX_FILE_BYTES + 1);
 
 /** Finds a file of a change again, through the path guard, and reads what is there now. */
 function look(file: ChangeFile): Resolved & { bytes: Buffer | null } {
   const folders = [{ alias: file.path.split('/')[0]!, path: file.root, mode: 'propose' as const }];
   const at = resolvePath(folders, file.path);
-  if (at.shown.toLowerCase() !== file.path.toLowerCase()) throw new PeekError(`${file.path} now leads to a different place.`);
+  if (at.shown.toLowerCase() !== file.path.toLowerCase()) throw new UserError(`${file.path} now leads to a different place.`);
   if (!at.stats) return { ...at, bytes: null };
   if (!at.stats.isFile() || at.stats.size > MAX_FILE_BYTES) return { ...at, bytes: SOMETHING_ELSE };
   return readBytes(folders, file.path, MAX_FILE_BYTES);
@@ -79,7 +79,7 @@ function requireVersion(file: ChangeFile, expected: Buffer | null): Resolved {
   try {
     now = look(file);
   } catch (error) {
-    throw error instanceof PeekError && !(error instanceof Unavailable) ? new Conflict(error.message) : error;
+    throw error instanceof UserError && !(error instanceof Unavailable) ? new Conflict(error.message) : error;
   }
   if (!same(now.bytes, expected)) {
     throw new Conflict(expected ? `${file.path} changed on disk after the AI read it.` : `${file.path} was created by something else in the meantime.`);
@@ -119,7 +119,7 @@ function requireWritable(file: ChangeFile, real: string): void {
   try {
     accessSync(real, constants.W_OK);
   } catch {
-    throw new PeekError(`${file.path} is marked read-only on disk. Clear that, then try again.`);
+    throw new UserError(`${file.path} is marked read-only on disk. Clear that, then try again.`);
   }
 }
 
@@ -182,7 +182,7 @@ function restore(id: string, files: ChangeFile[]): string[] {
     });
   // One file can stand in the way of another, so what fails gets a second try after the rest.
   const failed = attempt(attempt(files.toReversed()).map((f) => f.file));
-  if (failed.length > 0) throw new PeekError(failed.map(({ file, error }) => reasonOf(error, file.path)).join(' '));
+  if (failed.length > 0) throw new UserError(failed.map(({ file, error }) => reasonOf(error, file.path)).join(' '));
   return leftAlone;
 }
 
@@ -216,15 +216,15 @@ export function approve(store: Store, id: string, hash: string, automatic = fals
   return withLock(store, () => {
     recoverLocked(store);
     const change = getChange(store, id);
-    if (change.status !== 'pending') throw new PeekError(`This change is no longer waiting: it is ${change.status}.`);
+    if (change.status !== 'pending') throw new UserError(`This change is no longer waiting: it is ${change.status}.`);
     const files = changeFiles(store, id);
-    if (changeHash(files) !== hash) throw new PeekError('This is not the version you reviewed. Read the change again before you approve it.');
+    if (changeHash(files) !== hash) throw new UserError('This is not the version you reviewed. Read the change again before you approve it.');
 
     const folders = listFolders(store);
     for (const file of files) {
       const folder = folders.find((f) => f.path === file.root);
-      if (folder?.mode !== 'propose') throw new PeekError(`The folder of ${file.path} is no longer shared for proposals. Share it again with --propose, then approve.`);
-      if (automatic && !folder.auto) throw new PeekError('Automatic approval was turned off in the meantime.');
+      if (folder?.mode !== 'propose') throw new UserError(`The folder of ${file.path} is no longer shared for proposals. Share it again with --propose, then approve.`);
+      if (automatic && !folder.auto) throw new UserError('Automatic approval was turned off in the meantime.');
     }
 
     try {
@@ -243,7 +243,7 @@ export function approve(store: Store, id: string, hash: string, automatic = fals
     transaction(store, () => {
       const save = store.db.prepare('UPDATE change_files SET made_dir = ? WHERE change_id = ? AND n = ?');
       for (const file of files) save.run(file.made_dir, id, file.n);
-      if (!moveStatus(store, id, 'pending', 'applying')) throw new PeekError('The AI withdrew this change just now.');
+      if (!moveStatus(store, id, 'pending', 'applying')) throw new UserError('The AI withdrew this change just now.');
     });
     try {
       for (const file of files) {
@@ -252,7 +252,7 @@ export function approve(store: Store, id: string, hash: string, automatic = fals
           mkdirSync(path.dirname(real), { recursive: true });
           writeFile(file, real, file.new, file.old, tempPath(id, file, real));
         } catch (error) {
-          throw error instanceof PeekError ? error : fsError(error, file.path);
+          throw error instanceof UserError ? error : fsError(error, file.path);
         }
       }
     } catch (error) {
@@ -273,7 +273,7 @@ export function undo(store: Store, id: string): ChangeSummary {
     recoverLocked(store);
     const change = getChange(store, id);
     if (interrupted) {
-      if (change.status === 'applying' || change.status === 'undoing') throw new PeekError(change.note);
+      if (change.status === 'applying' || change.status === 'undoing') throw new UserError(change.note);
       return change;
     }
     return undoLocked(store, change);
@@ -281,12 +281,12 @@ export function undo(store: Store, id: string): ChangeSummary {
 }
 
 function undoLocked(store: Store, { id, status }: ChangeSummary): ChangeSummary {
-  if (status !== 'applied') throw new PeekError(`Only an applied change can be undone. This one is ${status}.`);
+  if (status !== 'applied') throw new UserError(`Only an applied change can be undone. This one is ${status}.`);
   const files = changeFiles(store, id);
   for (const file of files) {
     const now = look(file);
     if (!same(now.bytes, file.new)) {
-      throw new PeekError(`${file.path} was changed after this was applied. Undoing now would overwrite that later work, so nothing was done.`);
+      throw new UserError(`${file.path} was changed after this was applied. Undoing now would overwrite that later work, so nothing was done.`);
     }
     requireWritable(file, now.real);
   }

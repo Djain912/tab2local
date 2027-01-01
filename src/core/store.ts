@@ -13,11 +13,11 @@ export interface Store {
  * Not in AppData: Windows gives packaged apps such as Claude Desktop a private copy of what they
  * write there, so the review page would never see proposals made from that app.
  */
-export const defaultDataDir = () => path.resolve(process.env.PEEKFILE_HOME || path.join(homedir(), '.peekfile'));
+export const defaultDataDir = () => path.resolve(process.env.TAB2LOCAL_HOME || path.join(homedir(), '.tab2local'));
 
 export function openStore(dir: string): Store {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(path.join(dir, 'peekfile.db'), { timeout: 5000 });
+  const db = new DatabaseSync(path.join(dir, 'tab2local.db'), { timeout: 5000 });
   db.exec(`
     PRAGMA auto_vacuum = FULL;
     PRAGMA journal_mode = WAL;
@@ -61,6 +61,28 @@ export function openStore(dir: string): Store {
       ended_at   INTEGER,
       pid        INTEGER NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS links (
+      alias      TEXT PRIMARY KEY REFERENCES folders (alias) ON DELETE CASCADE,
+      secret     TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      problem    TEXT NOT NULL DEFAULT ''
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS answers (
+      hash      TEXT PRIMARY KEY,
+      change_id TEXT NOT NULL REFERENCES changes (id) ON DELETE CASCADE
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS visits (
+      alias TEXT NOT NULL REFERENCES links (alias) ON DELETE CASCADE,
+      path  TEXT NOT NULL,
+      at    INTEGER NOT NULL,
+      PRIMARY KEY (alias, path)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS link_choices (
+      root   TEXT NOT NULL,
+      path   TEXT NOT NULL,
+      choice TEXT NOT NULL CHECK (choice IN ('closed', 'open', 'secret')),
+      PRIMARY KEY (root, path)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS auth (
       model      TEXT NOT NULL,
       key        TEXT NOT NULL,
@@ -73,8 +95,8 @@ export function openStore(dir: string): Store {
     CREATE INDEX IF NOT EXISTS auth_by_age ON auth (model, expires_at, key);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
   `);
-  // Data folders of 0.2 lack these, and SQLite has no "add column if it is missing".
-  for (const [table, column, type] of [['folders', 'auto', 'INTEGER NOT NULL DEFAULT 0'], ['changes', 'client', "TEXT NOT NULL DEFAULT ''"], ['changes', 'session', "TEXT NOT NULL DEFAULT ''"]] as const) {
+  // Older data folders lack these, and SQLite has no "add column if it is missing".
+  for (const [table, column, type] of [['folders', 'auto', 'INTEGER NOT NULL DEFAULT 0'], ['changes', 'client', "TEXT NOT NULL DEFAULT ''"], ['changes', 'session', "TEXT NOT NULL DEFAULT ''"], ['links', 'problem', "TEXT NOT NULL DEFAULT ''"]] as const) {
     if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
   db.exec('COMMIT');

@@ -27,7 +27,7 @@ const base_sha256 = (name: string) => sha256(readFileSync(path.join(root, name))
 const edit = (name: string, old_text: string, new_text: string): FileProposal => ({ path: `notes/${name}`, base_sha256: base_sha256(name), edits: [{ old_text, new_text }] });
 const create = (name: string, content: string): FileProposal => ({ path: `notes/${name}`, base_sha256: null, content });
 const ok = (id: string) => approve(store, id, changeHash(changeFiles(store, id)));
-const noLeftovers = () => expect(readdirSync(root, { recursive: true }).filter((f) => String(f).includes('.peekfile'))).toEqual([]);
+const noLeftovers = () => expect(readdirSync(root, { recursive: true }).filter((f) => String(f).includes('.tab2local'))).toEqual([]);
 
 describe('propose', () => {
   test('stores a proposal and touches nothing', () => {
@@ -35,6 +35,17 @@ describe('propose', () => {
     expect(change).toMatchObject({ status: 'pending', files: [{ path: 'notes/a.txt', is_new: false, added: 1, removed: 1 }, { path: 'notes/new/dir/c.txt', is_new: true, added: 1, removed: 0 }] });
     expect(disk('a.txt')).toBe('one\ntwo\nthree\n');
     expect(existsSync(path.join(root, 'new'))).toBe(false);
+  });
+
+  test('the same change sent again by the same app is not a second one', () => {
+    const files = () => [edit('a.txt', 'two', '2'), create('c.txt', 'sea\n')];
+    const { id } = propose(store, 'Edit', files(), 'ai at claude.ai');
+    expect(propose(store, 'Edit, again', files(), 'ai at claude.ai')).toMatchObject({ id, title: 'Edit' });
+    expect(listWaiting(store)).toHaveLength(1);
+    expect(propose(store, 'Edit', [edit('a.txt', 'two', '2'), create('c.txt', 'see\n')], 'ai at claude.ai').id).not.toBe(id);
+    expect(propose(store, 'Edit', files(), 'ai at chatgpt.com').id).not.toBe(id);
+    closePending(store, id, 'rejected');
+    expect(propose(store, 'Edit', files(), 'ai at claude.ai').id, 'after a rejection it may come again').not.toBe(id);
   });
 
   test.each<[string, () => FileProposal[], RegExp]>([
@@ -56,7 +67,7 @@ describe('propose', () => {
     ['outside', () => [create('../x.txt', 'x')], /not allowed/],
     ['a file inside another new file', () => [create('x/y.txt', 'y'), create('x', 'x')], /same name for a folder/],
     ['an invisible character in a new name', () => [create('a\u200b.txt', 'x')], /invisible/],
-    ['the name of a temporary file', () => [create('.peekfile-0-0.tmp/x', 'x')], /temporary files/],
+    ['the name of a temporary file', () => [create('.tab2local-0-0.tmp/x', 'x')], /temporary files/],
     ['more lines than anyone can review', () => [create('c.txt', 'x\n'.repeat(12_000)), create('d.txt', 'x\n'.repeat(12_000))], /too much to review/],
     ['more text than a page can show', () => [create('c.txt', '\u00a0'.repeat(500_000)), create('d.txt', 'x'.repeat(1e6)), create('e.txt', 'x'.repeat(1e6))], /too much to review/],
   ])('refuses: %s', (_, files, why) => {
@@ -185,7 +196,7 @@ describe('apply and undo', () => {
 
   test('the text of withdrawn and expired changes is deleted, the rest is kept', () => {
     const stored = (id: string) => changeFiles(store, id).map((f) => [f.old?.length ?? null, f.new.length]);
-    const [withdrawn, expired, rejected] = [0, 1, 2].map(() => propose(store, 't', [{ path: 'notes/a.txt', base_sha256: base_sha256('a.txt'), content: '' }, create('c.txt', 'new')]).id) as [string, string, string];
+    const [withdrawn, expired, rejected] = ['one', 'two', 'three'].map((by) => propose(store, 't', [{ path: 'notes/a.txt', base_sha256: base_sha256('a.txt'), content: '' }, create('c.txt', 'new')], by).id) as [string, string, string];
     closePending(store, withdrawn, 'discarded');
     closePending(store, rejected, 'rejected');
     store.db.prepare('UPDATE changes SET created_at = 0 WHERE id = ?').run(expired);

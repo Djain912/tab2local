@@ -3,7 +3,7 @@
 You do not need this. Tailscale Funnel does the same job with one command. A relay is for people who want an address under their own domain, and who do not mind looking after a small server.
 
 ```
-chat website ──HTTPS──> relay (your server, port 443) ──> frpc on your computer ──> PeekFile
+chat website ──HTTPS──> relay (your server, port 443) ──> frpc on your computer ──> Tab2Local
 ```
 
 The relay looks only at the name a visitor asks for, and passes the encrypted traffic on. The key of your certificate stays on your computer, so the relay cannot read what goes through it.
@@ -14,7 +14,7 @@ You need:
 - a small Linux server with its own IP address. One Oracle Cloud Always Free `VM.Standard.E2.1.Micro` with Ubuntu is enough.
 - on your computer: [frp](https://github.com/fatedier/frp/releases) (only `frpc`) and [lego](https://github.com/go-acme/lego/releases) version 5. Compare the checksums that both publish.
 
-The examples use `relay.example.com` for the relay and `files.example.com` for PeekFile.
+The examples use `relay.example.com` for the relay and `files.example.com` for Tab2Local.
 
 ## 1. The server
 
@@ -34,15 +34,15 @@ ssh ubuntu@relay.example.com sudo bash relay.sh relay.example.com files.example.
 It installs frp after checking its checksum, makes a token and a certificate for the relay, opens the two ports and starts the service. Then fetch the files it made for your computer:
 
 ```
-scp -r ubuntu@relay.example.com:peekfile-relay ./
-cd peekfile-relay
+scp -r ubuntu@relay.example.com:tab2local-relay ./
+cd tab2local-relay
 ```
 
 `frpc.toml` in there holds the token of the relay. Whoever has it can pass off a server of their own as your address, though without your certificate. Keep the folder private.
 
 ## 3. The certificate
 
-Run this in the `peekfile-relay` folder. lego proves to Let's Encrypt that the name is yours with a DNS record. The example is for Cloudflare, with an API token that may edit only this zone, saved in `dns-token.txt`. [Other DNS services](https://go-acme.github.io/lego/dns/) use other variables.
+Run this in the `tab2local-relay` folder. lego proves to Let's Encrypt that the name is yours with a DNS record. The example is for Cloudflare, with an API token that may edit only this zone, saved in `dns-token.txt`. [Other DNS services](https://go-acme.github.io/lego/dns/) use other variables.
 
 PowerShell:
 
@@ -60,17 +60,17 @@ lego run --path . --accept-tos --email you@example.com --dns cloudflare -d files
 
 ## 4. Start
 
-In the `peekfile-relay` folder, and in a second terminal:
+In the `tab2local-relay` folder, and in a second terminal:
 
 ```
 frpc -c frpc.toml
 ```
 
 ```
-peekfile start --url https://files.example.com
+tab2local start --url https://files.example.com
 ```
 
-`peekfile doctor` then checks the address from outside, and how long the certificate is still valid.
+`tab2local doctor` then checks the address from outside, and how long the certificate is still valid.
 
 ### Renewal
 
@@ -80,7 +80,7 @@ A certificate lasts 90 days or less. The same lego command renews it when it is 
 --deploy-hook "frpc reload -c frpc.toml"
 ```
 
-frpc then reads the new certificate without dropping a connection. On Windows, put the commands of step 3 in a `renew.cmd` or `renew.ps1` and add a daily task in Task Scheduler that starts in the `peekfile-relay` folder. If a renewal fails, `peekfile doctor` warns from 14 days before the end.
+frpc then reads the new certificate without dropping a connection. On Windows, put the commands of step 3 in a `renew.cmd` or `renew.ps1` and add a daily task in Task Scheduler that starts in the `tab2local-relay` folder. If a renewal fails, `tab2local doctor` warns from 14 days before the end.
 
 ## 5. Keep the relay blind
 
@@ -90,7 +90,7 @@ Whoever controls the server also controls what answers at your name. They could 
 files.example.com.  CAA  0 issue "letsencrypt.org; validationmethods=dns-01; accounturi=<uri>"
 ```
 
-The `<uri>` is in `accounts/<server>/<email>/account.json` in the `peekfile-relay` folder. It looks like `https://acme-v02.api.letsencrypt.org/acme/acct/1234567`.
+The `<uri>` is in `accounts/<server>/<email>/account.json` in the `tab2local-relay` folder. It looks like `https://acme-v02.api.letsencrypt.org/acme/acct/1234567`.
 
 Whoever controls your DNS account can undo this. Turn on two-factor sign-in there.
 

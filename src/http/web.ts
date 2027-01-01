@@ -13,6 +13,8 @@ export class HttpError extends Error {
 
 export async function readForm(req: IncomingMessage, maxChars = 4096): Promise<URLSearchParams> {
   let body = '';
+  // Otherwise a character that arrives in two pieces is lost.
+  req.setEncoding('utf8');
   for await (const chunk of req) {
     body += chunk;
     if (body.length > maxChars) throw new HttpError(413, 'That request is too large.');

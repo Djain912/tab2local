@@ -46,13 +46,13 @@ describe('what the chat gets to see', () => {
   });
 
   test('no keys, no tokens, and no secrets from the environment', () => {
-    expect(see(`a\ntoken ${token}\nb`)).toBe('a\n[PeekFile hid this line: it looks like a key or token]\nb');
+    expect(see(`a\ntoken ${token}\nb`)).toBe('a\n[Tab2Local hid this line: it looks like a key or token]\nb');
     const key = ['-----BEGIN RSA PRIVATE KEY-----', 'MIIEabc', 'defg', '-----END RSA PRIVATE KEY-----'];
     expect(see(['a', ...key, 'b'].join('\n'))).not.toMatch(/MIIE|defg/);
     expect(see(['a', ...key, 'b'].join('\n'))).toMatch(/^a\n[\s\S]*\nb$/);
     expect(see([...key.slice(1), 'b'].join('\n')), 'its first line was dropped').not.toMatch(/MIIE|defg/);
     expect(see([key[0], ...Array.from({ length: 200 }, (_, i) => `line ${i}`)].join('\n')), 'one line cannot hide everything after it').toContain('line 199');
-    expect(see('login with hunter2/hunter2', { DB_PASSWORD: 'hunter2/hunter2' })).toBe('login with [PeekFile hid DB_PASSWORD]');
+    expect(see('login with hunter2/hunter2', { DB_PASSWORD: 'hunter2/hunter2' })).toBe('login with [Tab2Local hid DB_PASSWORD]');
     expect(see(`x true ${process.execPath}`, { AUTH: 'true', SSH_ASKPASS: process.execPath }), 'short words and real paths stay').not.toContain('hid');
   });
 
@@ -72,17 +72,17 @@ describe('what the chat gets to see', () => {
 
   test('secrets of the environment, by many names and in many spellings', () => {
     const value = 'made-up-value-1';
-    for (const name of ['DB_PASS', 'MYSQL_PWD', 'GITHUB_PAT', 'SENTRY_DSN', 'SESSION_COOKIE', 'SLACK_WEBHOOK_URL', 'JWT', 'MY_API_KEY']) expect(see(`x ${value} y`, { [name]: value }), name).toBe(`x [PeekFile hid ${name}] y`);
+    for (const name of ['DB_PASS', 'MYSQL_PWD', 'GITHUB_PAT', 'SENTRY_DSN', 'SESSION_COOKIE', 'SLACK_WEBHOOK_URL', 'JWT', 'MY_API_KEY']) expect(see(`x ${value} y`, { [name]: value }), name).toBe(`x [Tab2Local hid ${name}] y`);
     const slash = '/bPxRfiCYEXAMPLEKEYwJalrXUtnFEMIK7MDENG0';
     expect(see(slash, { AWS_SECRET_ACCESS_KEY: slash }), 'looks like a path, but is none').not.toContain('bPxR');
     expect(see(slash.replace('/', '//'), { AWS_SECRET_ACCESS_KEY: slash.replace('/', '//') })).not.toContain('bPxR');
-    expect(see('abcd1234.s3cr3tpart99', { API_KEY_ID: 'abcd1234', API_KEY_SECRET: 'abcd1234.s3cr3tpart99' })).toBe('[PeekFile hid API_KEY_SECRET]');
+    expect(see('abcd1234.s3cr3tpart99', { API_KEY_ID: 'abcd1234', API_KEY_SECRET: 'abcd1234.s3cr3tpart99' })).toBe('[Tab2Local hid API_KEY_SECRET]');
     const odd = 'p@ss/w"rd#1';
-    for (const text of [odd, encodeURIComponent(odd), JSON.stringify(odd), odd.replaceAll('"', '""')]) expect(see(text, { DB_PASSWORD: odd }), text).toMatch(/^"?\[PeekFile hid DB_PASSWORD\]"?$/);
-    expect(see('[x-token-y]', { API_TOKEN: 'x-token-y ' }), 'cmd keeps the space before &&').toBe('[[PeekFile hid API_TOKEN]]');
+    for (const text of [odd, encodeURIComponent(odd), JSON.stringify(odd), odd.replaceAll('"', '""')]) expect(see(text, { DB_PASSWORD: odd }), text).toMatch(/^"?\[Tab2Local hid DB_PASSWORD\]"?$/);
+    expect(see('[x-token-y]', { API_TOKEN: 'x-token-y ' }), 'cmd keeps the space before &&').toBe('[[Tab2Local hid API_TOKEN]]');
     const url = 'postgres://me:p%40ssw0rd9@db.example:5432/shop';
-    expect(see(`connecting to ${url}`)).toBe('connecting to postgres://me:[PeekFile hid a password]@db.example:5432/shop');
-    expect(see('refused p@ssw0rd9', { DATABASE_URL: url })).toBe('refused [PeekFile hid DATABASE_URL]');
+    expect(see(`connecting to ${url}`)).toBe('connecting to postgres://me:[Tab2Local hid a password]@db.example:5432/shop');
+    expect(see('refused p@ssw0rd9', { DATABASE_URL: url })).toBe('refused [Tab2Local hid DATABASE_URL]');
     expect(see('http://localhost:3000/a@b and git@github.com:a/b')).toBe('http://localhost:3000/a@b and git@github.com:a/b');
     expect(see(`in ${folder.path}`, { OLDPWD: folder.path })).toBe('in shop');
   });
@@ -131,7 +131,7 @@ describe('collecting what a command prints', () => {
       expect(printed.text.length, JSON.stringify(piece.at(-1))).toBeLessThan(MAX_OUTPUT * 1.6);
       expect(printed.text.length).toBeGreaterThan(MAX_OUTPUT * 0.9);
       expect(printed.text).toMatch(/the end\n$/);
-      expect(printed.text.split('PeekFile dropped')).toHaveLength(2);
+      expect(printed.text.split('Tab2Local dropped')).toHaveLength(2);
     }
     const bar = new Printed();
     const out = bar.stream();
@@ -195,7 +195,7 @@ test('only a shared folder counts', () => {
   expect(() => folderOf(store, realpathSync.native(base))).toThrow('nothing was run');
 });
 
-describe('peekfile run', () => {
+describe('tab2local run', () => {
   const { base: home, root, env, cli } = sandbox();
   cli('share', root, '--as', 'notes');
   // Some terminals set this one, and then Windows does not look in the current folder.
@@ -209,7 +209,7 @@ describe('peekfile run', () => {
       child.on('close', (code) => resolve({ code, out, err }));
     });
   const latest = () => {
-    const db = openStore(env.PEEKFILE_HOME!);
+    const db = openStore(env.TAB2LOCAL_HOME!);
     try {
       return readRun(db, undefined, undefined);
     } finally {
@@ -226,9 +226,9 @@ describe('peekfile run', () => {
     const { info, text } = latest();
     expect(info).toMatchObject({ folder: 'notes', status: 'failed', exit_code: 3 });
     expect(text).toContain('1 test failed');
-    expect(text).toMatch(/\[PeekFile hid API_TOKEN\] notes[\\/]check\.cjs/);
+    expect(text).toMatch(/\[Tab2Local hid API_TOKEN\] notes[\\/]check\.cjs/);
     expect(text).not.toContain('super-secret-value');
-    expect(readFileSync(path.join(env.PEEKFILE_HOME!, 'audit.log'), 'utf8')).toMatch(/"action":"run","on":\["notes"\],"result":"exit code 3"/);
+    expect(readFileSync(path.join(env.TAB2LOCAL_HOME!, 'audit.log'), 'utf8')).toMatch(/"action":"run","on":\["notes"\],"result":"exit code 3"/);
   }, 30_000);
 
   test('takes a whole line for the shell, and a command that does not exist fails', async () => {
@@ -242,7 +242,7 @@ describe('peekfile run', () => {
     const result = await run(['node', 'mark.cjs'], path.join(home, 'other'));
     expect(result).toMatchObject({ code: 1, err: expect.stringContaining('nothing was run') });
     expect(() => readFileSync(path.join(home, 'other', 'ran.txt'))).toThrow();
-    expect((await run([])).err).toContain('Usage: peekfile run');
+    expect((await run([])).err).toContain('Usage: tab2local run');
   }, 30_000);
 
   test.runIf(process.platform === 'win32')('does not run a program of the folder that has the name of an installed one', async () => {

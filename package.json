@@ -1,11 +1,30 @@
 {
-  "name": "peekfile",
+  "name": "tab2local",
   "version": "0.2.0",
-  "description": "An MCP server that lets a web AI chat work on your local project. It reads and proposes, you approve.",
+  "description": "An MCP server that lets the AI chat in your browser read and edit the project on your computer. You approve the changes.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "claude",
+    "chatgpt",
+    "deepseek",
+    "qwen",
+    "ai-chat",
+    "local-files",
+    "code-review",
+    "tailscale"
+  ],
+  "homepage": "https://djain912.github.io/tab2local/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Djain912/tab2local.git"
+  },
+  "bugs": "https://github.com/Djain912/tab2local/issues",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "peekfile": "dist/cli.js"
+    "tab2local": "dist/cli.js"
   },
   "files": [
     "dist"

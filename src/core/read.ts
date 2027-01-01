@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { setImmediate as breathe } from 'node:timers/promises';
-import { type Folder, fsError, PeekError, type Resolved, resolvePath } from './pathguard.ts';
+import { type Folder, fsError, UserError, type Resolved, resolvePath } from './pathguard.ts';
 import { hasSecretContent } from './secrets.ts';
 import { decodeText, sha256, type Text } from './text.ts';
 
@@ -11,8 +11,8 @@ const PAGE_ENTRIES = 300;
 /** Reads a file through the path guard. */
 export function readBytes(folders: Folder[], requested: string, maxBytes: number): Resolved & { bytes: Buffer } {
   const at = resolvePath(folders, requested);
-  if (!at.stats) throw new PeekError(`${requested} does not exist.`);
-  if (!at.stats.isFile()) throw new PeekError(`${requested} is a folder. Use list_directory to see what it holds.`);
+  if (!at.stats) throw new UserError(`${requested} does not exist.`);
+  if (!at.stats.isFile()) throw new UserError(`${requested} is a folder. Use list_directory to see what it holds.`);
   let fd: number;
   try {
     fd = openSync(at.real, 'r');
@@ -25,14 +25,14 @@ export function readBytes(folders: Folder[], requested: string, maxBytes: number
     const opened = fstatSync(fd, { bigint: true });
     const now = resolvePath(folders, requested);
     if (now.real !== at.real || now.stats?.ino !== opened.ino || now.stats.dev !== opened.dev) {
-      throw new PeekError(`${requested} was replaced while it was being opened. Try again.`);
+      throw new UserError(`${requested} was replaced while it was being opened. Try again.`);
     }
     if (opened.size > maxBytes) {
-      throw new PeekError(`${requested} is too large: ${Math.ceil(Number(opened.size) / 1024)} KB, and the limit is ${maxBytes / 1024} KB.`);
+      throw new UserError(`${requested} is too large: ${Math.ceil(Number(opened.size) / 1024)} KB, and the limit is ${maxBytes / 1024} KB.`);
     }
     return { ...at, bytes: readFileSync(fd) };
   } catch (error) {
-    throw error instanceof PeekError ? error : fsError(error, requested);
+    throw error instanceof UserError ? error : fsError(error, requested);
   } finally {
     closeSync(fd);
   }
@@ -42,9 +42,9 @@ export function readBytes(folders: Folder[], requested: string, maxBytes: number
 export function readText(folders: Folder[], requested: string, maxBytes: number): Resolved & Text & { bytes: Buffer } {
   const file = readBytes(folders, requested, maxBytes);
   const text = decodeText(file.bytes);
-  if (!text) throw new PeekError(`${requested} is not UTF-8 text, so it cannot be read or changed here.`);
-  if (hasSecretContent(text.text)) {
-    throw new PeekError(`${requested} is protected because it holds what looks like a private key or access token.`);
+  if (!text) throw new UserError(`${requested} is not UTF-8 text, so it cannot be read or changed here.`);
+  if (hasSecretContent(text.text) && !file.folder.link?.isConfirmed(file.shown.split('/').slice(1))) {
+    throw new UserError(`${requested} is protected because it holds what looks like a private key or access token.`);
   }
   return { ...file, ...text };
 }
@@ -52,7 +52,7 @@ export function readText(folders: Folder[], requested: string, maxBytes: number)
 export function readFile(folders: Folder[], requested: string, startLine: number, maxLines: number, maxChars = MAX_RESULT_CHARS) {
   const file = readText(folders, requested, MAX_READ_BYTES);
   const lines = file.text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-  if (startLine > Math.max(lines.length, 1)) throw new PeekError(`${requested} has only ${lines.length} lines.`);
+  if (startLine > Math.max(lines.length, 1)) throw new UserError(`${requested} has only ${lines.length} lines.`);
 
   let text = '';
   let next = startLine - 1;
@@ -104,7 +104,7 @@ export async function readFiles(folders: Folder[], requested: string[]): Promise
       room -= text.length;
       blocks.push(info, text);
     } catch (error) {
-      if (!(error instanceof PeekError)) throw error;
+      if (!(error instanceof UserError)) throw error;
       blocks.push({ path: name, error: error.message });
     }
   }
@@ -114,9 +114,9 @@ export async function readFiles(folders: Folder[], requested: string[]): Promise
 
 export function listDirectory(folders: Folder[], requested: string, cursor: string | undefined) {
   const at = resolvePath(folders, requested);
-  if (!at.stats) throw new PeekError(`${requested} does not exist.`);
-  if (!at.stats.isDirectory()) throw new PeekError(`${requested} is a file. Use read_file to read it.`);
-  if (cursor !== undefined && !/^\d{1,9}$/.test(cursor)) throw new PeekError('That cursor is not valid. Call again without it.');
+  if (!at.stats) throw new UserError(`${requested} does not exist.`);
+  if (!at.stats.isDirectory()) throw new UserError(`${requested} is a file. Use read_file to read it.`);
+  if (cursor !== undefined && !/^\d{1,9}$/.test(cursor)) throw new UserError('That cursor is not valid. Call again without it.');
   let names: string[];
   try {
     names = readdirSync(at.real).sort();

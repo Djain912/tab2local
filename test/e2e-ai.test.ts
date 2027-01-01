@@ -40,7 +40,7 @@ describe.each(['legacy', 'auto'] as const)('the AI side over stdio, %s protocol'
   });
 
   test('a change names the program that made it, and a pause stops every tool', async () => {
-    const store = openStore(env.PEEKFILE_HOME!);
+    const store = openStore(env.TAB2LOCAL_HOME!);
     try {
       const made = await call('propose_changes', { title: 'Who', files: [{ path: 'notes/who.md', base_sha256: null, content: 'x\n' }] });
       const { change_id } = made.json();
@@ -54,7 +54,7 @@ describe.each(['legacy', 'auto'] as const)('the AI side over stdio, %s protocol'
         ['propose_changes', { title: 'No', files: [{ path: 'notes/no.md', base_sha256: null, content: 'x\n' }] }], ['get_change', { change_id }], ['discard_change', { change_id }],
       ];
       expect(calls.map(([name]) => name).sort()).toEqual((await client.listTools()).tools.map((t) => t.name).sort());
-      for (const [name, args] of calls) expect(await call(name, args), name).toMatchObject({ error: true, text: [expect.stringContaining('The user paused PeekFile')] });
+      for (const [name, args] of calls) expect(await call(name, args), name).toMatchObject({ error: true, text: [expect.stringContaining('The user paused Tab2Local')] });
       expect(getChange(store, change_id).status).toBe('pending');
       setPaused(store, false);
       expect((await call('discard_change', { change_id })).json().status).toBe('discarded');
@@ -69,7 +69,7 @@ describe.each(['legacy', 'auto'] as const)('the AI side over stdio, %s protocol'
     const file = await call('read_file', { path: 'notes/todo.md' });
     expect(file.text[1]).toBe('# Todo\n- milk\n');
     const proposed = await call('propose_changes', { title: 'Add bread', files: [{ path: 'notes/todo.md', base_sha256: file.json().sha256, edits: [{ old_text: '- milk', new_text: '- milk\n- bread' }] }] });
-    expect(proposed.json()).toMatchObject({ status: 'pending', explanation: expect.stringContaining('Not applied. Waiting for the user'), next: expect.stringContaining('peekfile review') });
+    expect(proposed.json()).toMatchObject({ status: 'pending', explanation: expect.stringContaining('Not applied. Waiting for the user'), next: expect.stringContaining('tab2local review') });
     expect(readFileSync(path.join(root, 'todo.md'), 'utf8')).toBe('# Todo\r\n- milk\r\n');
     const { change_id } = proposed.json();
     expect((await call('get_change', { change_id })).json().status).toBe('pending');

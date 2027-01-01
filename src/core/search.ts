@@ -1,7 +1,7 @@
 import { type Dirent, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { setImmediate as breathe } from 'node:timers/promises';
-import { type Folder, PeekError, resolvePath } from './pathguard.ts';
+import { type Folder, UserError, resolvePath } from './pathguard.ts';
 import { MAX_RESULT_CHARS, readText } from './read.ts';
 import { isSecretName } from './secrets.ts';
 
@@ -17,18 +17,46 @@ function parseCursor(cursor: string): Position {
     const [names, line] = JSON.parse(Buffer.from(cursor, 'base64url').toString());
     if (Array.isArray(names) && names.every((n) => typeof n === 'string') && Number.isInteger(line)) return [names, line];
   } catch {}
-  throw new PeekError('That cursor is not valid. Call again without it.');
+  throw new UserError('That cursor is not valid. Call again without it.');
 }
 
+const isLeftOut = (name: string) => name === 'node_modules' || isSecretName(name);
+
 /** What the AI may know of in one real folder, in a fixed order. Links are left out: no loops, no duplicates. */
-export function entriesOf(dir: string): Dirent[] {
+export function entriesOf(dir: string, leaveOut = isLeftOut): Dirent[] {
   try {
     return readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => (entry.isFile() || entry.isDirectory()) && entry.name !== 'node_modules' && !isSecretName(entry.name))
+      .filter((entry) => (entry.isFile() || entry.isDirectory()) && !leaveOut(entry.name))
       .sort((a, b) => (a.name < b.name ? -1 : 1));
   } catch {
     return [];
   }
+}
+
+/** Whether two names differ by one character too many or by two that changed places. Digits are left out, because page1 and page11 are both meant. */
+function isSlip(a: string, b: string): boolean {
+  const [short, long] = [a.toLowerCase(), b.toLowerCase()].sort((x, y) => x.length - y.length) as [string, string];
+  let i = 0;
+  while (i < short.length && short[i] === long[i]) i++;
+  const [one = '', two = ''] = long.slice(i);
+  if (/\d/.test(one)) return false;
+  if (long.length === short.length + 1) return short.slice(i) === long.slice(i + 1);
+  return long.length === short.length && two !== '' && !/\d/.test(two) && short.slice(i) === two + one + long.slice(i + 2);
+}
+
+/** What is already there under nearly the same name as a new file, or as a folder that it needs. Chats mistype names, and then a second file appears. */
+export function similarTo(folders: Folder[], newFile: { path: string; root: string }): string | null {
+  const names = newFile.path.split('/');
+  const own = folders.filter((folder) => folder.path === newFile.root);
+  for (let n = 1; n < names.length; n++) {
+    const above = names.slice(0, n).join('/');
+    const entries = entriesOf(resolvePath(own, above).real);
+    if (entries.some((entry) => entry.name.toLowerCase() === names[n]!.toLowerCase())) continue;
+    const isFile = n === names.length - 1;
+    const near = entries.find((entry) => entry.isFile() === isFile && isSlip(entry.name, names[n]!));
+    return near ? `${above}/${near.name}${isFile ? '' : '/'}` : null;
+  }
+  return null;
 }
 
 /** Walks in a fixed order so that a search can resume. */
@@ -74,9 +102,9 @@ export async function searchFiles(
   timeLimitMs = 10_000,
 ) {
   const start = resolvePath(folders, request.folder);
-  if (!start.stats?.isDirectory()) throw new PeekError(`${request.folder} is not a folder that exists.`);
+  if (!start.stats?.isDirectory()) throw new UserError(`${request.folder} is not a folder that exists.`);
   const query = request.query.toLowerCase();
-  if (/[\r\n]/.test(query)) throw new PeekError('Search looks at one line at a time. Use a query without line breaks.');
+  if (/[\r\n]/.test(query)) throw new UserError('Search looks at one line at a time. Use a query without line breaks.');
   const [from, fromLine]: Position = request.cursor === undefined ? [[], 0] : parseCursor(request.cursor);
   const nameMatches = nameMatcher(query);
 
@@ -119,7 +147,7 @@ export async function searchFiles(
           }
         }
       } catch (error) {
-        if (!(error instanceof PeekError)) throw error;
+        if (!(error instanceof UserError)) throw error;
         skipped++;
       }
     }

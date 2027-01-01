@@ -3,18 +3,22 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { listApps, revokeApps } from '../auth/apps.ts';
 import { createPairingCode } from '../auth/pairing.ts';
+import { canTake, messageFor, problemOf, replyFor, takeAnswer, updateFor } from '../core/answer.ts';
 import { approve, giveUp, recover, undo, undoSession } from '../core/apply.ts';
 import { audit } from '../core/audit.ts';
-import { applyAutomatic, setAccess, setPaused } from '../core/auto.ts';
-import { changeFiles, changeHash, closePending, countSessions, getChange, listHistory, listProjects, listSession, listWaiting } from '../core/changes.ts';
+import { applyAutomatic, setAccess, setChoices, setPaused, startLink, stopLink } from '../core/auto.ts';
+import { type ChangeFile, changeFiles, changeHash, closePending, countSessions, getChange, listHistory, listProjects, listSession, listWaiting } from '../core/changes.ts';
+import { type Choice, listRows, looksSecret, openSecrets } from '../core/closed.ts';
 import { ACCESS, type Access, accessOf, checkFolder, isPaused, listFolders, shareFolder, unshareFolder } from '../core/folders.ts';
-import { PeekError } from '../core/pathguard.ts';
+import { listLinks, listVisits } from '../core/link.ts';
+import { badName, UserError } from '../core/pathguard.ts';
 import { getPhone, type Phone, usePin } from '../core/phone.ts';
 import { openPlace } from '../core/pick.ts';
 import { forgetRuns, listRuns } from '../core/runs.ts';
+import { similarTo } from '../core/search.ts';
 import { getMeta, setMeta, sign, type Store } from '../core/store.ts';
 import { sha256 } from '../core/text.ts';
-import { appsPage, changePage, type Frame, historyPage, homePage, MAX_MESSAGE, messagePage, pinPage, projectPage, sessionPage, settingsPage, sharePage, show } from './views.ts';
+import { appsPage, changePage, confirmPage, filesPage, type Frame, historyPage, homePage, linkPage, MAX_MESSAGE, messagePage, pastePage, pinPage, projectPage, refusedPage, sessionPage, settingsPage, sharePage, show } from './views.ts';
 import { HttpError, readForm, STYLE } from './web.ts';
 
 export const HOST = '127.0.0.1';
@@ -23,7 +27,17 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const PAGE = 50;
 /** Room for the longest message or path, where one character can take nine. */
 const MAX_FORM = 16_384;
+/** For a change that is pasted by hand, and for thousands of ticked files. */
+const MAX_LONG_FORM = 9_000_000;
 const AUTO_MS = 250;
+/** A website could copy one change after the other. The rest shows up in the lists. */
+const MAX_OPENED_PER_MINUTE = 5;
+
+/** How the review page learns what the user copies, and how it opens one of its pages. Tests have their own, so that they leave the real clipboard alone. */
+export interface Clipboard {
+  watch: (onText: (text: string, site: string) => void) => () => void;
+  open: (page: string) => void;
+}
 
 /** Added to the styles when the user chose one. Without it, the pages follow the system. */
 const THEMES: Record<string, string> = {
@@ -59,7 +73,7 @@ function useLogin({ db }: Store, key: string): boolean {
 }
 
 /** The page to go back to. It comes from the browser, so anything unknown leads to the first page. */
-const pageOf = (path = '') => /^\/((change|session)\/[0-9a-f]{12}|folder\/[a-z0-9_-]{1,32}(\/settings)?|history|apps|share)?(?=\/|$)/.exec(path)?.[0] ?? '/';
+const pageOf = (path = '') => /^\/((change|session)\/[0-9a-f]{12}|folder\/[a-z0-9_-]{1,32}(\/(settings|link|refused|files))?|history|apps|share)?(?=\/|$)/.exec(path)?.[0] ?? '/';
 
 /** What a session is signed for. A device that used the PIN is signed out by the next PIN. */
 const purpose = (phone: Phone | null) => (phone ? `phone:${phone.made}` : 'session');
@@ -67,11 +81,11 @@ const purpose = (phone: Phone | null) => (phone ? `phone:${phone.made}` : 'sessi
 /** SameSite is Lax and not Strict, or a link to a change in a chat would open signed out. Every action checks its origin and a token. */
 function newSession(store: Store, phone: Phone | null): Record<string, string> {
   const expires = String(Date.now() + SESSION_MS);
-  return { 'Set-Cookie': `peekfile=${expires}.${sign(store, `${purpose(phone)}:${expires}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MS / 1000}${phone ? '; Secure' : ''}` };
+  return { 'Set-Cookie': `tab2local=${expires}.${sign(store, `${purpose(phone)}:${expires}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MS / 1000}${phone ? '; Secure' : ''}` };
 }
 
 function readSession(store: Store, req: IncomingMessage, phone: Phone | null): string | null {
-  const session = /(?:^|;\s*)peekfile=(\d+\.[0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
+  const session = /(?:^|;\s*)tab2local=(\d+\.[0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
   if (!session) return null;
   const [expires, signature] = session.split('.') as [string, string];
   return equal(signature, sign(store, `${purpose(phone)}:${expires}`)) && Number(expires) > Date.now() ? session : null;
@@ -87,7 +101,7 @@ function checkSource(store: Store, req: IncomingMessage, local: string): Phone |
   if (isPhone) {
     // Serve names the account itself and drops this header from what a visitor sends. Funnel, which is public, never sends it.
     const login = req.headers['tailscale-user-login'];
-    if (!login || req.headers['tailscale-funnel-request'] || (phone.login && phone.login !== login)) throw new HttpError(403, 'This page is only for the devices of the person who runs PeekFile.');
+    if (!login || req.headers['tailscale-funnel-request'] || (phone.login && phone.login !== login)) throw new HttpError(403, 'This page is only for the devices of the person who runs Tab2Local.');
   } else {
     if (`http://${req.headers.host}` !== local) throw new HttpError(403, `Open this page at ${local}.`);
     const proxied = Object.keys(req.headers).some((h) => /^(x-forwarded-|forwarded$|x-real-ip$|via$|cf-|tailscale-)/.test(h));
@@ -99,7 +113,7 @@ function checkSource(store: Store, req: IncomingMessage, local: string): Phone |
 
 async function handle(store: Store, origin: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   checkSource(store, req, origin);
-  const form = req.method === 'POST' ? await readForm(req, MAX_FORM) : new URLSearchParams();
+  const form = req.method === 'POST' ? await readForm(req, /\/(take|keep-closed)$/.test(req.url!) ? MAX_LONG_FORM : MAX_FORM) : new URLSearchParams();
   // From here on nothing waits. What a request is checked against, such as the PIN or the rights of a folder, can so not change before it acts.
   respond(store, origin, checkSource(store, req, origin), req, form, res);
 }
@@ -112,12 +126,12 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
 
   const [, section = '', id = '', action, extra] = url.pathname.split('/');
   const isAction = section === 'change' && ['approve', 'reject', 'undo', 'giveup'].includes(action ?? '') && extra === undefined;
-  const isOther = ['/apps/pair', '/apps/disconnect', '/theme', '/pause', '/share/add'].includes(url.pathname) || (((section === 'folder' && ['access', 'unshare', 'forget'].includes(action ?? '')) || (section === 'session' && action === 'undo')) && extra === undefined);
+  const isOther = ['/apps/pair', '/apps/disconnect', '/theme', '/pause', '/share/add'].includes(url.pathname) || (((section === 'folder' && ['access', 'unshare', 'forget', 'start-link', 'stop-link', 'take', 'keep-closed'].includes(action ?? '')) || (section === 'session' && action === 'undo')) && extra === undefined);
   const isPin = phone !== null && url.pathname === '/pin';
   if (req.method !== (isAction || isOther || isPin ? 'POST' : 'GET')) throw new HttpError(405, 'That is not possible here.');
 
   if (url.pathname === '/style.css') {
-    const theme = /(?:^|;\s*)peekfile_theme=(\w+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
+    const theme = /(?:^|;\s*)tab2local_theme=(\w+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
     return send(200, `${STYLE}${Object.hasOwn(THEMES, theme) ? THEMES[theme] : ''}`, { 'Content-Type': 'text/css; charset=utf-8' });
   }
   if (isPin) {
@@ -125,31 +139,38 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     const login = String(req.headers['tailscale-user-login']);
     const result = usePin(store, phone, login, form.get('pin') ?? '');
     audit(store.dir, { by: 'user', action: 'phone', on: [login], result });
-    if (result === 'wait') throw new HttpError(429, 'Too many wrong PINs. Wait 15 minutes, or run "peekfile phone" on your computer for a new PIN.');
+    if (result === 'wait') throw new HttpError(429, 'Too many wrong PINs. Wait 15 minutes, or run "tab2local phone" on your computer for a new PIN.');
     return result === 'right' ? redirect(to, newSession(store, phone)) : send(403, pinPage(to, true));
   }
   if (phone && !readSession(store, req, phone)) return send(401, pinPage(url.pathname, false));
   if (url.pathname === '/health') return send(200, identity(store, url.search), { 'Content-Type': 'text/plain' });
   if (url.pathname === '/login') {
     if (!useLogin(store, url.searchParams.get('key') ?? '')) {
-      return send(401, messagePage('This link was already used', '<p>Each link works once and for two minutes. For a new one, run this in a terminal:</p><pre>peekfile review</pre>'));
+      return send(401, messagePage('This link was already used', '<p>Each link works once and for two minutes. For a new one, run this in a terminal:</p><pre>tab2local review</pre>'));
     }
-    return redirect('/', newSession(store, phone));
+    const to = url.searchParams.get('to');
+    // A new session would make the forms of the pages that are open now useless.
+    return redirect(pageOf(to ?? ''), to && readSession(store, req, phone) ? {} : newSession(store, phone));
   }
 
   const session = readSession(store, req, phone);
   if (!session) {
-    return send(401, messagePage('Open PeekFile from your terminal', '<p>This browser is not signed in. Run this, and the page opens by itself:</p><pre>peekfile review</pre>'));
+    return send(401, messagePage('Open Tab2Local from your terminal', '<p>This browser is not signed in. Run this, and the page opens by itself:</p><pre>tab2local review</pre>'));
   }
 
   if (url.pathname === '/theme') {
     const theme = form.get('theme') ?? '';
     if (!Object.hasOwn(THEMES, theme)) throw new HttpError(400, 'There is no such theme.');
-    return redirect(pageOf(URL.parse(req.headers.referer ?? '')?.pathname), { 'Set-Cookie': `peekfile_theme=${theme}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${phone ? '; Secure' : ''}` });
+    return redirect(pageOf(URL.parse(req.headers.referer ?? '')?.pathname), { 'Set-Cookie': `tab2local_theme=${theme}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${phone ? '; Secure' : ''}` });
   }
   const token = sign(store, `form:${session}`);
   if (req.method === 'POST' && !equal(form.get('token') ?? '', token)) throw new HttpError(403, 'This page is out of date. Go back, reload it and try again.');
-  const frame = (): Frame => ({ waiting: listWaiting(store).length, token, isPaused: isPaused(store), isPhone: phone !== null });
+  const frame = (): Frame => {
+    const waiting = listWaiting(store);
+    const projects = listFolders(store).map(({ alias, path }) => ({ alias, waiting: waiting.filter((c) => c.files.some((f) => f.root === path)).length }));
+    return { waiting: waiting.length, projects, token, isPaused: isPaused(store), isPhone: phone !== null, links: listLinks(store) };
+  };
+  const readFile = (change: string, path: string) => changeFiles(store, change, path)[0];
   /** One page of a list, with the addresses of the pages around it. */
   const readPage = (root?: string) => {
     const from = Math.max(0, Math.trunc(Number(url.searchParams.get('from'))) || 0);
@@ -157,7 +178,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     const at = (n: number) => `${url.pathname}${n > 0 ? `?from=${n}` : ''}`;
     return { rows: rows.slice(0, PAGE), newer: from > 0 ? at(Math.max(0, from - PAGE)) : null, older: rows.length > PAGE ? at(from + PAGE) : null };
   };
-  if (url.pathname === '/') return send(200, homePage(listProjects(store), listApps(store).length > 0, listHistory(store, 0, 1).length > 0, frame()));
+  if (url.pathname === '/') return send(200, homePage(listProjects(store), listApps(store).length > 0, listHistory(store, 0, 1)[0], readFile, frame()));
   if (url.pathname === '/history') {
     const { rows, newer, older } = readPage();
     return send(200, historyPage(rows, frame(), newer, older));
@@ -165,7 +186,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
   if (url.pathname === '/pause') {
     const choice = form.get('paused');
     if (choice !== 'yes' && choice !== 'no') throw new HttpError(400, 'There is no such choice.');
-    if (phone && choice === 'no') throw new HttpError(403, 'PeekFile is only resumed at the computer that runs it.');
+    if (phone && choice === 'no') throw new HttpError(403, 'Tab2Local is only resumed at the computer that runs it.');
     setPaused(store, choice === 'yes');
     audit(store.dir, { by: 'user', action: choice === 'yes' ? 'pause' : 'resume', on: [], result: 'ok' });
     return redirect(pageOf(URL.parse(req.headers.referer ?? '')?.pathname));
@@ -173,7 +194,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
   const showApps = (code?: string) => send(200, appsPage(listApps(store), getMeta(store, 'public_url'), frame(), code));
   if (url.pathname === '/apps') return showApps();
   if (url.pathname === '/apps/pair') {
-    if (phone) throw new HttpError(403, 'Pairing codes are only made on the computer that runs PeekFile.');
+    if (phone) throw new HttpError(403, 'Pairing codes are only made on the computer that runs Tab2Local.');
     return showApps(createPairingCode(store));
   }
   if (url.pathname === '/apps/disconnect') {
@@ -183,16 +204,53 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     audit(store.dir, { by: 'user', action: 'disconnect', on, result: 'ok' });
     return redirect('/apps');
   }
-  if (section === 'folder' && extra === undefined && (action === undefined || action === 'settings' || isOther)) {
+  if (section === 'folder' && extra === undefined && (action === undefined || action === 'settings' || action === 'link' || action === 'paste' || action === 'refused' || action === 'files' || isOther)) {
     const folder = listFolders(store).find((f) => f.alias === id);
     if (!folder) throw new HttpError(404, 'No shared folder has this name.');
     if (action === undefined) {
       const { rows, newer, older } = readPage(folder.path);
       const waiting = listWaiting(store).filter((c) => c.files.some((f) => f.root === folder.path));
-      return send(200, projectPage(folder, waiting, rows, countSessions(store), frame(), newer, older));
+      return send(200, projectPage(folder, waiting, rows, countSessions(store), readFile, frame(), newer, older));
     }
     if (action === 'settings') return send(200, settingsPage(folder, listRuns(store).filter((r) => r.root === folder.path), frame()));
+    if (action === 'link' || action === 'refused') {
+      const address = getMeta(store, 'public_url');
+      const link = listLinks(store).find((l) => l.alias === id);
+      const page = `${address}/read/${link?.secret}`;
+      const problem = phone ? '' : problemOf(store, id);
+      if (action === 'link') return send(200, linkPage(folder, address, messageFor(store, folder, page), updateFor(page), problem !== '', listVisits(store, id), openSecrets(store, folder), frame()));
+      // Without a link there is nothing to send the chat back to.
+      return problem && link ? send(200, refusedPage(folder, replyFor(problem, page), frame())) : redirect(`/folder/${id}/link`);
+    }
+    if (action === 'paste' || action === 'take') {
+      if (phone) throw new HttpError(403, 'Changes are only pasted on the computer that runs Tab2Local.');
+      if (action === 'paste') return send(200, pastePage(folder, frame()));
+      const taken = takeAnswer(store, form.get('answer') ?? '');
+      return taken ? redirect(pageFor(taken)) : send(400, pastePage(folder, frame(), 'There is no change for this project in that text.'));
+    }
     const log = (what: string) => audit(store.dir, { by: 'user', action: what, on: [id], result: 'ok' });
+    if (action === 'start-link' || action === 'stop-link') {
+      if (phone && action === 'start-link') throw new HttpError(403, 'A reading link is only made on the computer that runs Tab2Local.');
+      (action === 'start-link' ? startLink : stopLink)(store, id);
+      log(action);
+      return redirect(`/folder/${id}/link`);
+    }
+    if (action === 'files' || action === 'keep-closed') {
+      if (phone) throw new HttpError(403, 'What a reading link opens is only chosen on the computer that runs Tab2Local.');
+      if (action === 'files') return send(200, filesPage(folder, listRows(store, folder), openSecrets(store, folder), url.searchParams.has('saved'), frame()));
+      const closed = new Set(form.getAll('closed'));
+      const opened = form.getAll('was').filter((path) => !closed.has(path));
+      if ([...closed, ...opened].some((path) => path.split('/').some(badName))) throw new HttpError(400, 'There is no such file.');
+      const secrets = opened.filter((path) => looksSecret(folder, path));
+      const answer = form.get('secrets');
+      if (secrets.length > 0 && answer !== 'open' && answer !== 'keep') return send(200, confirmPage(folder, secrets, form, frame()));
+      const choices = new Map<string, Choice>([...closed].map((path) => [path, 'closed']));
+      for (const path of opened) choices.set(path, !secrets.includes(path) ? 'open' : answer === 'open' ? 'secret' : 'closed');
+      setChoices(store, folder.path, choices);
+      log('keep-closed');
+      if (answer === 'open') audit(store.dir, { by: 'user', action: 'open-secrets', on: secrets.map((path) => `${id}/${path}`), result: 'ok' });
+      return redirect(`/folder/${id}/files?saved`);
+    }
     if (action === 'forget') {
       forgetRuns(store, folder);
       log('forget-output');
@@ -206,7 +264,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     const access = form.get('access') as Access;
     if (!ACCESS.includes(access)) throw new HttpError(400, 'There is no such choice.');
     // A phone can be lost, so it can only take rights away.
-    if (phone && ACCESS.indexOf(access) > ACCESS.indexOf(accessOf(folder))) throw new HttpError(403, 'The AI only gets more rights at the computer that runs PeekFile.');
+    if (phone && ACCESS.indexOf(access) > ACCESS.indexOf(accessOf(folder))) throw new HttpError(403, 'The AI only gets more rights at the computer that runs Tab2Local.');
     if (access !== accessOf(folder)) {
       setAccess(store, id, access);
       log(`access-${access}`);
@@ -214,13 +272,13 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     return redirect(`/folder/${id}`);
   }
   if (section === 'share' && (action === undefined || isOther)) {
-    if (phone) throw new HttpError(403, 'Folders are only shared at the computer that runs PeekFile.');
+    if (phone) throw new HttpError(403, 'Folders are only shared at the computer that runs Tab2Local.');
     const showPicker = (input: string, access: Access, name: string, problem?: string) => {
       let place;
       try {
         place = openPlace(input);
       } catch (error) {
-        if (!(error instanceof PeekError)) throw error;
+        if (!(error instanceof UserError)) throw error;
         problem ??= error.message;
         place = openPlace('');
       }
@@ -228,7 +286,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
       try {
         checkFolder(store, place.at);
       } catch (error) {
-        if (!(error instanceof PeekError)) throw error;
+        if (!(error instanceof UserError)) throw error;
         refusal = error.message;
       }
       send(problem ? 400 : 200, sharePage(place, refusal, listFolders(store), { access, name }, frame(), problem));
@@ -243,7 +301,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
       audit(store.dir, { by: 'user', action: 'share', on: [alias], result: access });
       return redirect('/');
     } catch (error) {
-      if (!(error instanceof PeekError)) throw error;
+      if (!(error instanceof UserError)) throw error;
       return showPicker(input, access, name, error.message);
     }
   }
@@ -264,7 +322,17 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
 
   const showChange = (status: number, problem?: string) => {
     const files = changeFiles(store, id);
-    send(status, changePage(getChange(store, id), files, changeHash(files), listFolders(store), listWaiting(store), countSessions(store), frame(), problem));
+    const folders = listFolders(store);
+    const similar = (file: ChangeFile) => {
+      try {
+        return similarTo(folders, file);
+      } catch (error) {
+        // The folder is gone or no longer shared. What that means for the change is said when the user approves it.
+        if (error instanceof UserError) return null;
+        throw error;
+      }
+    };
+    send(status, changePage(getChange(store, id), files, changeHash(files), folders, listWaiting(store), countSessions(store), similar, frame(), problem));
   };
   if (!isAction) {
     getChange(store, id);
@@ -278,7 +346,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     else if (action === 'giveup') giveUp(store, id);
     else closePending(store, id, 'rejected', (form.get('message') ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_MESSAGE));
   } catch (error) {
-    if (!(error instanceof PeekError)) throw error;
+    if (!(error instanceof UserError)) throw error;
     audit(store.dir, { by: 'user', action: action!, on, result: 'refused' });
     return showChange(409, error.message);
   }
@@ -286,16 +354,27 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
   return redirect(`/change/${id}`);
 }
 
+const pageFor = ({ alias, id }: { alias: string; id: string | null }) => (id ? `/change/${id}` : `/folder/${alias}/refused`);
+
+/** Takes what the user copied. Opens its page, except for a change that was already applied by itself. */
+function takeCopied(store: Store, text: string, site: string, open: Clipboard['open']): void {
+  const taken = takeAnswer(store, text, site);
+  if (!taken) return;
+  applyAutomatic(store);
+  const change = taken.id && getChange(store, taken.id);
+  if (!change || change.status !== 'applied' || !change.note) open(pageFor(taken));
+}
+
 /** Serves the review page on this computer only. Rejects with EADDRINUSE if the port is taken. */
-export async function startReview(store: Store, port: number): Promise<{ server: Server; origin: string }> {
+export async function startReview(store: Store, port: number, clipboard?: Clipboard): Promise<{ server: Server; origin: string }> {
   let origin = '';
   const server = createServer((req, res) => {
     handle(store, origin, req, res).catch((error) => {
-      const known = error instanceof HttpError || error instanceof PeekError;
+      const known = error instanceof HttpError || error instanceof UserError;
       if (!known) console.error('Review page error:', error);
       if (res.headersSent) return res.destroy();
-      const text = known ? error.message : 'Something went wrong. The terminal that runs "peekfile review" shows the details.';
-      const body = messagePage(error instanceof PeekError ? 'Not found' : 'That did not work', `<p>${show(text)}</p><p><a href="/">Back to your projects</a></p>`);
+      const text = known ? error.message : 'Something went wrong. The terminal that runs "tab2local review" shows the details.';
+      const body = messagePage(error instanceof UserError ? 'Not found' : 'That did not work', `<p>${show(text)}</p><p><a href="/">Back to your projects</a></p>`);
       res.writeHead(error instanceof HttpError ? error.status : known ? 404 : 500, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' }).end(body);
     });
   });
@@ -309,15 +388,39 @@ export async function startReview(store: Store, port: number): Promise<{ server:
     recover(store);
   } catch (error) {
     // The page has to open all the same: it shows what is unfinished, and every approval tries again.
-    console.error('Interrupted changes are not finished yet:', error instanceof PeekError ? error.message : error);
+    console.error('Interrupted changes are not finished yet:', error instanceof UserError ? error.message : error);
   }
+  let stopWatching: (() => void) | null = null;
+  let opened: number[] = [];
+  const open = (page: string) => {
+    opened = opened.filter((at) => performance.now() - at < 60_000);
+    if (opened.length === MAX_OPENED_PER_MINUTE) return;
+    opened.push(performance.now());
+    clipboard!.open(page);
+  };
   const timer = setInterval(() => {
     try {
       applyAutomatic(store);
+      if (!clipboard || canTake(store) === (stopWatching !== null)) return;
+      if (stopWatching) {
+        stopWatching();
+        stopWatching = null;
+        return;
+      }
+      stopWatching = clipboard.watch((text, site) => {
+        try {
+          takeCopied(store, text, site, open);
+        } catch (error) {
+          console.error('Taking a copied change failed:', error);
+        }
+      });
     } catch (error) {
       console.error('Applying automatically failed:', error);
     }
   }, AUTO_MS);
-  server.on('close', () => clearInterval(timer));
+  server.on('close', () => {
+    clearInterval(timer);
+    stopWatching?.();
+  });
   return { server, origin };
 }

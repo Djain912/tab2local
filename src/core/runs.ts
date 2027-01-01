@@ -1,11 +1,11 @@
-/** What commands printed that the user started with "peekfile run". This module only stores and shows it: nothing here can start a command. */
+/** What commands printed that the user started with "tab2local run". This module only stores and shows it: nothing here can start a command. */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { stripVTControlCharacters } from 'node:util';
 import { EXPIRES_MS } from './changes.ts';
 import { listFolders } from './folders.ts';
-import { type Folder, isInside, PeekError } from './pathguard.ts';
+import { type Folder, isInside, UserError } from './pathguard.ts';
 import { MAX_RESULT_CHARS } from './read.ts';
 import { hasSecretContent } from './secrets.ts';
 import type { Store } from './store.ts';
@@ -20,14 +20,14 @@ export interface Run {
   id: string;
   root: string;
   command: string;
-  /** Null while it runs, and when it was killed together with PeekFile. */
+  /** Null while it runs, and when it was killed together with Tab2Local. */
   exit_code: number | null;
   started_at: number;
   ended_at: number | null;
   pid: number;
 }
 
-const HIDDEN_LINE = '[PeekFile hid this line: it looks like a key or token]';
+const HIDDEN_LINE = '[Tab2Local hid this line: it looks like a key or token]';
 const SECRET_VARIABLE = /key|token|secret|pass|pwd|credential|auth|cookie|dsn|jwt|webhook|_pat$/i;
 /** Keys that have no form of their own, by the name before them. A digit tells them from code such as "clientSecret = readClientSecret()". */
 const NAMED_KEY = /(secret_?access_?key|session_?token|client_?secret|account_?key)["']?\s*[:=]\s*["']?(?=[^\s"']*\d)[^\s"']{16}/i;
@@ -68,8 +68,8 @@ export function clean(output: string, folder: Folder, env: NodeJS.ProcessEnv = p
     .map((line) => line.replace(/\r$/, ''))
     .map((line) => line.slice(line.lastIndexOf('\r') + 1))
     .join('\n');
-  for (const [value, name] of secretsIn(env)) text = text.replaceAll(value, `[PeekFile hid ${name}]`);
-  text = text.replace(/(:\/\/[^\s:/@]{0,200}:)[^\s/@]{1,500}@/g, '$1[PeekFile hid a password]@');
+  for (const [value, name] of secretsIn(env)) text = text.replaceAll(value, `[Tab2Local hid ${name}]`);
+  text = text.replace(/(:\/\/[^\s:/@]{0,200}:)[^\s/@]{1,500}@/g, '$1[Tab2Local hid a password]@');
   // Paths hold the name of the user. The shared folder comes first, because it is usually inside the home folder.
   for (const [place, name] of [[folder.path, folder.alias], [homedir(), '~']] as const) {
     const parts = place.split(/[\\/]/).map((part) => part.replace(/[.*+?^${}()|[\]]/g, '\\$&').replaceAll(' ', '(?: |%20)'));
@@ -121,9 +121,9 @@ export class Printed {
       if (line.length > MAX_OUTPUT * 1.5) {
         // What a progress bar has written over is not shown anyway.
         const shown = line.lastIndexOf('\r', line.length - 2) + 1;
-        line = shown > 0 ? line.slice(shown) : `[PeekFile dropped the start of this line] ${endOf(line)}`;
+        line = shown > 0 ? line.slice(shown) : `[Tab2Local dropped the start of this line] ${endOf(line)}`;
       }
-      if (this.text.length > MAX_OUTPUT * 1.5) this.text = `[PeekFile dropped the start of this output]\n${endOf(this.text)}`;
+      if (this.text.length > MAX_OUTPUT * 1.5) this.text = `[Tab2Local dropped the start of this output]\n${endOf(this.text)}`;
     };
   }
 }
@@ -131,7 +131,7 @@ export class Printed {
 /** The shared folder that holds `dir`, a real path. What a command prints is only kept for one of those. */
 export function folderOf(store: Store, dir: string): Folder {
   const folder = listFolders(store).find((f) => isInside(f.path, dir));
-  if (!folder) throw new PeekError('This folder is not shared, so nothing was run. Go to a shared folder first, or share this one with: peekfile share .');
+  if (!folder) throw new UserError('This folder is not shared, so nothing was run. Go to a shared folder first, or share this one with: tab2local share .');
   return folder;
 }
 
@@ -175,9 +175,9 @@ export function readRun(store: Store, id: string | undefined, startLine: number 
   const runs = listRuns(store);
   const run = id === undefined ? runs[0] : runs.find((r) => r.id === id);
   if (!run) {
-    throw new PeekError(
+    throw new UserError(
       id === undefined
-        ? 'No command result is there yet. Only the user can start a command. Ask them to run it in a terminal inside the shared folder with "peekfile run" in front, for example: peekfile run npm test'
+        ? 'No command result is there yet. Only the user can start a command. Ask them to run it in a terminal inside the shared folder with "tab2local run" in front, for example: tab2local run npm test'
         : `There is no result "${id}". Results are kept for 24 hours. Call read_command_output without run_id for the latest.`,
     );
   }
@@ -185,7 +185,7 @@ export function readRun(store: Store, id: string | undefined, startLine: number 
   const nameOf = (root: string) => folders.find((f) => f.path === root)!.alias;
   const { output } = store.db.prepare('SELECT output FROM runs WHERE id = ?').get(run.id) as { output: string };
   const lines = output.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-  if (startLine !== undefined && startLine > Math.max(lines.length, 1)) throw new PeekError(`This output has only ${lines.length} lines.`);
+  if (startLine !== undefined && startLine > Math.max(lines.length, 1)) throw new UserError(`This output has only ${lines.length} lines.`);
 
   let from = (startLine ?? 1) - 1;
   if (startLine === undefined) {

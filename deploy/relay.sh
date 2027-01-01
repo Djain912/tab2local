@@ -4,13 +4,13 @@
 #
 #   sudo bash relay.sh relay.example.com files.example.com
 #
-# The first name is for the relay itself, the second is the address of PeekFile. Both have to point here.
+# The first name is for the relay itself, the second is the address of Tab2Local. Both have to point here.
 # Run it again to update frp. It keeps the token and the certificate, so nothing has to be copied again.
 set -euo pipefail
 
 version=0.73.0
 relay=${1:?name of the relay, for example relay.example.com}
-public=${2:?public name of PeekFile, for example files.example.com}
+public=${2:?public name of Tab2Local, for example files.example.com}
 [[ $EUID -eq 0 ]] || { echo "Run this with sudo." >&2; exit 1; }
 for name in "$relay" "$public"; do
   [[ $name =~ ^[a-z0-9.-]+\.[a-z]+$ ]] || { echo "\"$name\" is not a name like files.example.com." >&2; exit 1; }
@@ -34,12 +34,12 @@ id frp >/dev/null 2>&1 || useradd --system --shell /usr/sbin/nologin frp
 install -d -m 750 -o root -g frp /etc/frp
 # For your computer: everything that frpc needs, except the certificate of the public name.
 home=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
-out=$home/peekfile-relay
+out=$home/tab2local-relay
 
 if [[ ! -f /etc/frp/frps.crt || ! -f $out/frpc.toml ]] || ! grep -q "\"$relay\"" "$out/frpc.toml" || ! grep -q "\"$public\"" "$out/frpc.toml"; then
   token=$(openssl rand -hex 32)
   # A small authority of its own, so that your computer can tell this relay from a false one. Its key is not kept.
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=PeekFile relay" \
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=Tab2Local relay" \
     -keyout "$work/ca.key" -out "$work/relay-ca.crt"
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$relay" -keyout "$work/frps.key" -out "$work/frps.csr"
   printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$relay" > "$work/ext"
@@ -69,7 +69,7 @@ webServer.user = "frpc"
 webServer.password = "$(openssl rand -hex 16)"
 
 [[proxies]]
-name = "peekfile"
+name = "tab2local"
 type = "https"
 customDomains = ["$public"]
 [proxies.plugin]
@@ -85,7 +85,7 @@ fi
 
 cat > /etc/systemd/system/frps.service <<'UNIT'
 [Unit]
-Description=Relay for PeekFile
+Description=Relay for Tab2Local
 After=network-online.target
 Wants=network-online.target
 

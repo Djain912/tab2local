@@ -29,7 +29,7 @@ function checkApp(app: ClientMetadata): void {
   for (const uri of uris) {
     if (String(uri).length <= 500 && CALLBACKS.some((known) => known.test(uri))) continue;
     console.error('Refused an app that is not on the list of known apps. It wants its answers at', JSON.stringify(String(uri).slice(0, 200)).replace(/[^ -~]/g, '?'));
-    throw new errors.InvalidRedirectUri('PeekFile does not know this app: its redirect_uri is not on the list');
+    throw new errors.InvalidRedirectUri('Tab2Local does not know this app: its redirect_uri is not on the list');
   }
   // Other fields could loosen the rules, or make this computer fetch addresses that a stranger chose.
   for (const field of Object.keys(app)) if (!KEPT.includes(field)) delete app[field];
@@ -63,7 +63,7 @@ export function createProvider({ db }: Db, issuer: string, resource: string, err
     interactions: { policy, url: (_ctx, interaction) => `/pair/${interaction.uid}` },
     routes: { authorization: '/authorize', token: '/token', registration: '/register', revocation: '/revoke', jwks: '/jwks' },
     extraClientMetadata: { properties: ['software_id'], validator: (_ctx, _key, _value, app) => checkApp(app) },
-    fetch: () => Promise.reject(new Error('PeekFile makes no requests of its own')),
+    fetch: () => Promise.reject(new Error('Tab2Local makes no requests of its own')),
     features: {
       devInteractions: { enabled: false },
       dPoP: { enabled: false },
@@ -84,7 +84,7 @@ export function createProvider({ db }: Db, issuer: string, resource: string, err
     },
     renderError: (ctx, out) => {
       const isForgotten = out.error === 'invalid_client';
-      const { headers, html } = errorPage(String(out.error_description ?? out.error), isForgotten ? 'Remove PeekFile from the chat app and add it again.' : undefined);
+      const { headers, html } = errorPage(String(out.error_description ?? out.error), isForgotten ? 'Remove Tab2Local from the chat app and add it again.' : undefined);
       ctx.set(headers);
       ctx.body = html;
     },

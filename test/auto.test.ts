@@ -100,6 +100,19 @@ test.each<[string, string, string]>([
   expect(byHand(id).status).toBe('applied');
 });
 
+test('a new file whose name looks like a typing mistake waits', () => {
+  setAuto(store, 'shop', true);
+  for (const name of ['src/car.ts', 'scr/cart.ts']) {
+    const id = edit(name);
+    applyAutomatic(store);
+    expect(getChange(store, id), name).toMatchObject({ status: 'pending', note: expect.stringContaining('nearly the same') });
+    expect(existsSync(path.join(root, name))).toBe(false);
+  }
+  const id = edit('src/total.ts');
+  applyAutomatic(store);
+  expect(getChange(store, id).status, 'any other new file does not').toBe('applied');
+});
+
 test('a file that cannot be written waits with the reason and is not tried again', () => {
   setAuto(store, 'shop', true);
   const id = edit();
@@ -138,7 +151,7 @@ test('read-only folders cannot have it, and sharing read-only or anew turns it o
 test('data from before this setting existed keeps its folders, with it off', () => {
   const dir = path.join(base, 'older');
   mkdirSync(dir);
-  const old = new DatabaseSync(path.join(dir, 'peekfile.db'));
+  const old = new DatabaseSync(path.join(dir, 'tab2local.db'));
   old.exec("CREATE TABLE folders (alias TEXT PRIMARY KEY, path TEXT NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('read', 'propose'))) STRICT; INSERT INTO folders VALUES ('shop', 'C:\\shop', 'propose')");
   old.exec("CREATE TABLE changes (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, closed_at INTEGER) STRICT; INSERT INTO changes VALUES ('0123456789ab', 'Old', 'applied', '', unixepoch() * 1000, unixepoch() * 1000)");
   old.close();

@@ -34,7 +34,7 @@ describe('faults', () => {
     propose(store, 't', [edit('a.txt', 'two', '2'), { path: 'notes/x/new.txt', base_sha256: null, content: 'new' }, edit('b.txt', 'bee', 'B')]).id;
   const untouched = () => {
     expect([disk('a.txt'), disk('b.txt'), existsSync(path.join(root, 'x'))]).toEqual(['one\ntwo\nthree\n', 'bee\n', false]);
-    expect(readdirSync(root, { recursive: true }).filter((f) => String(f).includes('.peekfile'))).toEqual([]);
+    expect(readdirSync(root, { recursive: true }).filter((f) => String(f).includes('.tab2local'))).toEqual([]);
   };
 
   test.each([1, 2, 3])('a crash right before rename %i is repaired', (n) => {
@@ -116,7 +116,7 @@ describe('faults', () => {
     const id = three();
     faulty('approve', id, 'crash-before-rename:3');
     // A folder where the temporary file should be: removing it fails with an unexpected error.
-    const temp = path.join(root, `.peekfile-${id}-2.tmp`);
+    const temp = path.join(root, `.tab2local-${id}-2.tmp`);
     rmSync(temp);
     mkdirSync(temp);
     const other = propose(store, 't', [{ path: 'notes/c.txt', base_sha256: null, content: 'c' }]);

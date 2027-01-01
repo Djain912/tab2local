@@ -78,7 +78,7 @@ test('lists a folder without protected names or links that leave it', () => {
   expect(names).not.toContain('.env');
   expect(names).not.toContain('out');
   expect(list.hidden).toMatch(/^2 not shown/);
-  expect(JSON.stringify(list)).not.toContain('PEEKFILE');
+  expect(JSON.stringify(list)).not.toContain('TAB2LOCAL');
   expect(() => listDirectory(folders, 'notes/a.txt', undefined)).toThrow('is a file');
   expect(() => listDirectory(folders, 'notes', '-1')).toThrow('cursor');
 });

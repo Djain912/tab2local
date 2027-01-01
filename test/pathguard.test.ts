@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { linkSync, mkdirSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import { type Folder, PeekError, resolvePath } from '../src/core/pathguard.ts';
+import { type Folder, UserError, resolvePath } from '../src/core/pathguard.ts';
 import { hasSecretContent, isSecretName } from '../src/core/secrets.ts';
 import { tempDir, write } from './helpers.ts';
 
@@ -35,7 +35,7 @@ const refused = (p: string, why: RegExp) => {
   } catch (e) {
     error = e;
   }
-  expect(error, p).toBeInstanceOf(PeekError);
+  expect(error, p).toBeInstanceOf(UserError);
   expect((error as Error).message).toMatch(why);
   expect((error as Error).message, 'must not reveal the disk path').not.toContain(base);
 };

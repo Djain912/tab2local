@@ -3,6 +3,9 @@ import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { expect, test } from 'vitest';
+import { startLink } from '../src/core/auto.ts';
+import { listLinks } from '../src/core/link.ts';
+import { openStore } from '../src/core/store.ts';
 import { CLI, sandbox } from './sandbox.ts';
 
 const { root, env, cli } = sandbox();
@@ -46,11 +49,17 @@ test('start, pair, use and revoke, each from its own process', async () => {
     expect(await (await list()).text()).toContain('notes');
     expect(cli('doctor', '--public-port', '18765')).toMatchObject({ status: 0, stdout: expect.stringMatching(/ok +The review page runs at http:\/\/127\.0\.0\.1:18767\nok +Runs at http:\/\/127\.0\.0\.1:18765[\s\S]*Connected chat websites: claude\.ai/) });
 
+    const store = openStore(env.TAB2LOCAL_HOME!);
+    startLink(store, 'notes');
+    const link = `${PUBLIC}/read/${listLinks(store)[0]!.secret}`;
+    store.db.close();
     expect(cli('revoke').stdout).toContain('claude.ai');
     expect(cli('revoke', 'chatgpt.com')).toMatchObject({ status: 1, stderr: expect.stringContaining('chatgpt.com') });
     expect((await list()).status).toBe(200);
-    expect(cli('revoke', '--all').stdout).toContain('1');
+    expect((await fetch(link)).status).toBe(200);
+    expect(cli('revoke', '--all').stdout).toMatch(/Disconnected: 1\.[\s\S]*reading link/);
     expect((await list()).status).toBe(401);
+    expect((await fetch(link)).status, 'a link is access too').toBe(404);
     expect(out, 'secrets stay out of the terminal').not.toMatch(new RegExp(`${access_token}|${code}`));
   } finally {
     // Windows holds the test folder until the process is gone.
@@ -73,7 +82,7 @@ test('runs without a terminal until it is told to stop', async () => {
     expect(cli('start', '--background', ...ports), 'the reason of the hidden process is shown').toMatchObject({ status: 1, stderr: expect.stringContaining('already running') });
     expect(await ups()).toEqual([true, true]);
   } finally {
-    expect(cli('stop')).toMatchObject({ status: 0, stdout: expect.stringContaining('PeekFile has stopped') });
+    expect(cli('stop')).toMatchObject({ status: 0, stdout: expect.stringContaining('Tab2Local has stopped') });
   }
   await expect.poll(ups, { timeout: 10_000 }).toEqual([false, false]);
 }, 90_000);
@@ -91,7 +100,7 @@ test('a background start without its review page is no start', async () => {
 
 // Never with "on" or "off" and a real data folder: that would change the startup apps of this computer.
 test.runIf(process.platform === 'win32')('starting with Windows is refused where it could not work', () => {
-  expect(cli('autostart', 'on')).toMatchObject({ status: 1, stderr: expect.stringContaining('PEEKFILE_HOME is set') });
+  expect(cli('autostart', 'on')).toMatchObject({ status: 1, stderr: expect.stringContaining('TAB2LOCAL_HOME is set') });
   expect(cli('autostart', 'maybe')).toMatchObject({ status: 1, stderr: expect.stringContaining('Usage') });
   expect(cli('autostart')).toMatchObject({ status: 0, stdout: expect.stringMatching(/start/) });
 });

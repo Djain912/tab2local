@@ -16,7 +16,7 @@ export interface App {
   lastSeen: number;
 }
 
-/** The apps that can use PeekFile over the internet now. */
+/** The apps that can use Tab2Local over the internet now. */
 export function listApps({ db }: Db): App[] {
   const app = db.prepare("SELECT payload FROM auth WHERE model = 'Client' AND key = ?");
   return db

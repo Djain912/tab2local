@@ -191,6 +191,7 @@ describe('connecting', () => {
 
   test('works for apps that ask for no scope or no resource, and for apps with a secret', async () => {
     const { access } = await connect({ scope: undefined, resource: undefined });
+    for (const scope of ['openid', 'openid files:read']) expect((await connect({ scope })).body, 'the key that is new with each start signs nothing').not.toHaveProperty('id_token');
     expect(await toolsOf(access)).toContain('propose_changes');
 
     const { body } = await register({ token_endpoint_auth_method: 'client_secret_post', redirect_uris: ['https://callback.mistral.ai/v1/integrations_auth/oauth2_callback'], unknown_field: 1 });
@@ -482,6 +483,13 @@ describe('strangers', () => {
     expect(await from('::ffff:203.0.113.7')).toBe(200);
   });
 
+  test('of one signed-in app are limited too, without holding up another app', async () => {
+    const [{ access }, { access: other }] = [await connect(), await connect()];
+    for (let i = 0; i < 300; i += 50) expect(await Promise.all(Array.from({ length: 50 }, () => mcp(access).then(async (r) => (await r.text(), r.status))))).toEqual(Array(50).fill(200));
+    expect((await mcp(access)).status).toBe(429);
+    expect((await mcp(other)).status).toBe(200);
+  });
+
   test('are not kept out longer than a minute when the clock moves back', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     for (let i = 0; i < 121; i++) await from('203.0.113.8');
@@ -525,7 +533,7 @@ describe('strangers', () => {
     later(11 * 24 * 60 * MINUTE);
     const page = await browser()(authorizeUrl(client_id));
     expect(page).toMatchObject({ status: 400, location: '' });
-    expect(page.body).toContain('Remove PeekFile from the chat app and add it again');
+    expect(page.body).toContain('Remove Tab2Local from the chat app and add it again');
   });
 
   test('a request that is too large or broken gets an answer, and the server stays up', async () => {

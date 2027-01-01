@@ -10,6 +10,6 @@ export function audit(dir: string, entry: { by: string; action: string; on: stri
     if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > MAX_BYTES) renameSync(file, path.join(dir, 'audit.old.log'));
     appendFileSync(file, `${JSON.stringify({ time: new Date().toISOString(), ...entry, on: entry.on.map((s) => s.slice(0, 300)) })}\n`);
   } catch (error) {
-    console.error('PeekFile could not write its audit log:', error);
+    console.error('Tab2Local could not write its audit log:', error);
   }
 }

@@ -14,7 +14,7 @@ const running = { BackendState: 'Running', Self: { DNSName: `${HOST}.` } };
 let isOver = false;
 afterEach(() => void (isOver = true));
 
-/** A Tailscale that only remembers. `onKeep` decides what happens when PeekFile asks for the address. */
+/** A Tailscale that only remembers. `onKeep` decides what happens when Tab2Local asks for the address. */
 function pretend({ config = {} as object | null, state = running as unknown, onKeep = (_say: (text: string) => void, _nth: number) => {} } = {}) {
   isOver = false;
   const t = {
@@ -46,7 +46,7 @@ function pretend({ config = {} as object | null, state = running as unknown, onK
   return t;
 }
 
-test('the address is used after a yes, and nothing is turned on before PeekFile runs', async () => {
+test('the address is used after a yes, and nothing is turned on before Tab2Local runs', async () => {
   for (const config of [{}, null, ours]) {
     const t = pretend({ config });
     expect(await t.choose()).toBe(`https://${HOST}`);
@@ -54,7 +54,7 @@ test('the address is used after a yes, and nothing is turned on before PeekFile 
     expect(t.changes).toEqual([]);
   }
   await expect(pretend().choose(false)).rejects.toThrow('Nothing was changed');
-  await expect(pretend().choose(null)).rejects.toThrow(`peekfile start --url https://${HOST}`);
+  await expect(pretend().choose(null)).rejects.toThrow(`tab2local start --url https://${HOST}`);
 });
 
 test('an address that leads here already needs no question', async () => {
@@ -80,7 +80,7 @@ test('says what to do when Tailscale is not ready', async () => {
   await expect(pretend({ state: { BackendState: 'Running', Self: { DNSName: '' } } }).choose()).rejects.toThrow('MagicDNS');
 });
 
-test('the address is on as long as PeekFile runs, and a permanent one is replaced', async () => {
+test('the address is on as long as Tab2Local runs, and a permanent one is replaced', async () => {
   for (const [config, origin, changes] of [
     [{}, `https://${HOST}`, [`funnel --https=443 ${PORT}`]],
     [{}, `https://${HOST}:10000`, [`funnel --https=10000 ${PORT}`]],
@@ -91,7 +91,7 @@ test('the address is on as long as PeekFile runs, and a permanent one is replace
     expect(t.changes).toEqual(changes);
   }
   const other = pretend();
-  for (const origin of ['https://peekfile.example.com', 'http://127.0.0.1:8765']) expect(await other.hold(origin)).toBeUndefined();
+  for (const origin of ['https://tab2local.example.com', 'http://127.0.0.1:8765']) expect(await other.hold(origin)).toBeUndefined();
   expect(other.changes, 'another tunnel').toEqual([]);
 });
 

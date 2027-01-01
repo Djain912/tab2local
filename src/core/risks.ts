@@ -26,7 +26,7 @@ const STEERS_TOOLS = [
 
 /** Reasons why a person has to read one file of a change, also in a folder where changes are applied automatically. */
 export function mustAsk(file: { path: string; root: string }, hunks: DiffLine[][]): string[] {
-  // The place on disk, because the shared folder can itself be ".claude" or lie in it, and its name in PeekFile does not show that.
+  // The place on disk, because the shared folder can itself be ".claude" or lie in it, and its name in Tab2Local does not show that.
   const place = `${file.root}/${file.path.slice(file.path.indexOf('/') + 1)}`.replaceAll('\\', '/').normalize('NFKC').toLowerCase();
   const added = hunks.flat().filter((line) => line.kind === '+').map((line) => line.text);
   const risks: string[] = [];

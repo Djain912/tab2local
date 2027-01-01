@@ -1,9 +1,9 @@
 {
-  "name": "peekfile",
-  "owner": { "name": "PeekFile" },
+  "name": "tab2local",
+  "owner": { "name": "Tab2Local" },
   "plugins": [
     {
-      "name": "peekfile",
+      "name": "tab2local",
       "source": "./plugin",
       "description": "Reads the folders you share and proposes changes to them. You approve each one."
     }

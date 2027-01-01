@@ -1,8 +1,10 @@
 {
-  "name": "peekfile",
-  "description": "Reads the folders you share and proposes changes to them. You approve each one, except in a folder where you turned on automatic approval. Needs the peekfile command from npm.",
+  "name": "tab2local",
+  "description": "Reads the folders you share and proposes changes to them. You approve each one, except in a folder where you turned on automatic approval. Needs the tab2local command, see https://djain912.github.io/tab2local/",
+  "homepage": "https://djain912.github.io/tab2local/",
+  "repository": "https://github.com/Djain912/tab2local",
   "license": "Apache-2.0",
   "mcpServers": {
-    "peekfile": { "command": "peekfile", "args": ["stdio"] }
+    "tab2local": { "command": "tab2local", "args": ["stdio"] }
   }
 }

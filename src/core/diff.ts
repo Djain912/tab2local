@@ -18,7 +18,7 @@ export const DIFF_MS = 2000;
 export function diffFiles(old: Uint8Array | null, next: Uint8Array, timeout = DIFF_MS): DiffLine[][] {
   const [before, after] = [decodeText(old ?? new Uint8Array()), decodeText(next)];
   if (!before || !after) throw new Error('only text can be compared');
-  // Line ends and BOM are kept by PeekFile. Where they do differ, show the raw characters.
+  // Line ends and BOM are kept by Tab2Local. Where they do differ, show the raw characters.
   const sameEnds = old === null ? after.eol !== 'mixed' : before.eol === after.eol;
   const raw = (bytes: Uint8Array | null) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes ?? new Uint8Array());
   let a = sameEnds ? before.text : raw(old).replace(/^\uFEFF/, '');
