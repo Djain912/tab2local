@@ -165,10 +165,11 @@ export async function projectMap(folders: Folder[], requested: string, timeLimit
   await print(all.get(start.shown)!);
 
   const notes = [
+    'This shows names and sizes only, not what is in the files. Before you say what a file does, or change it, open it with read_files.',
     closed.length > 0 && 'Some folders are not opened, because the project is large. Call project_map with one of them to see inside.',
     cut && 'The list is cut, because one folder holds too much. Use list_directory or search_files there.',
     unnamed > 0 && `${unnamed} source files are listed without the names in them. Call project_map with a smaller folder to get those.`,
     hidden > 0 && `${hidden} files or folders are not shown: protected, or refused by the system.`,
   ].filter(Boolean);
-  return { info: { path: start.shown, files: complete ? found : `more than ${found}`, ...(notes.length > 0 && { note: notes.join(' ') }) }, text };
+  return { info: { path: start.shown, files: complete ? found : `more than ${found}`, note: notes.join(' ') }, text };
 }

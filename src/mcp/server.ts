@@ -150,7 +150,7 @@ export function createServer(store: Store, { by = 'ai', scopes = ['files:read', 
     {
       title: 'Search files',
       description:
-        'Searches a folder and everything below it, ignoring case. By "content" it finds lines that contain the query as plain text. By "name" it finds files and folders whose name contains the query, or matches it if it has a * (for example "*.md").',
+        'Searches a folder and everything below it, ignoring case. Not for finding out what a project contains: project_map shows all its files in one call. By "content" it finds lines that contain the query as plain text. By "name" it finds files and folders whose name contains the query, or matches it if it has a * (for example "*.md").',
       readOnly: true,
       needs: 'files:read',
       input: z.strictObject({
@@ -169,7 +169,7 @@ export function createServer(store: Store, { by = 'ai', scopes = ['files:read', 
     {
       title: 'Read a file',
       description:
-        'Reads a UTF-8 text file of up to 5 MB. Returns details, including the sha256 that propose_changes needs, and then the text. If next_start_line is present, call again from that line to read on.',
+        'Reads one UTF-8 text file of up to 5 MB. For two or more files, use read_files instead: it takes one call. Returns details, including the sha256 that propose_changes needs, and then the text. If next_start_line is present, call again from that line to read on.',
       readOnly: true,
       needs: 'files:read',
       input: z.strictObject({

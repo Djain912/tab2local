@@ -131,6 +131,11 @@ What the reviews of these parts changed (1 January 2027):
 - **Values of secret environment variables are hidden in four spellings**: as they are, for addresses, for JSON, and with doubled quotes. More than that is guesswork.
 - **`read_files` does not open a file that cannot fit**, and names in the map end after 80 characters. One file could otherwise fill the whole answer or keep the server busy.
 
+What the first try from claude.ai changed (1 January 2027):
+
+- **The search and single-file tools name the better tool for a whole project.** Asked to look at a whole project, claude.ai searched and then read three files one by one. With the hint, it started with the map.
+- **Every map says that it shows names only.** claude.ai then explained each file from the map alone, without opening one. A wrong explanation is worse than a slow one.
+
 ## Fixed defects of 0.1
 
 An independent review on 31 December 2026 found 12 defects. All are fixed, each with a test where a test can show it, and the reviewer's own scripts no longer reproduce them. What the fixes changed for users:

@@ -35,7 +35,7 @@ test('share, folders, unshare and their errors', () => {
   expect(cli('phone', '--url', 'https://pc.example.ts.net:8443/x').stdout).toMatch(/https:\/\/pc\.example\.ts\.net:8443\n[\s\S]*PIN {2}\d{3} \d{3}\n/);
   expect(cli('phone').stdout, 'it remembers the address').toContain('https://pc.example.ts.net:8443');
   expect(cli('phone', '--off').stdout).toContain('can no longer open');
-});
+}, 90_000); // About 30 starts of the program, 9 s on a quiet computer.
 
 test('a port taken by another program is explained', async () => {
   const other = spawn(process.execPath, ['-e', "require('http').createServer((q,s)=>s.end('hi')).listen(18799,'127.0.0.1',()=>console.log('up'))"]);

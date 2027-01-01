@@ -146,7 +146,8 @@ notes/app/src/
 notes/app/src/dist/ not opened: .gitignore leaves it out
 notes/app/src/gen/ not opened: .gitignore leaves it out
 `);
-  expect(info).toEqual({ path: 'notes/app', files: 6 });
+  // The note is there because a chat explained files that it had never opened.
+  expect(info).toEqual({ path: 'notes/app', files: 6, note: expect.stringMatching(/^This shows names and sizes only[^]*open it with read_files\.$/) });
   await expect(projectMap(folders, 'notes/a.txt')).rejects.toThrow('not a folder');
   await expect(projectMap(folders, 'notes/../x')).rejects.toThrow('not allowed');
 });
