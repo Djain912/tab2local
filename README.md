@@ -25,6 +25,10 @@
 
 Tab2Local is an [MCP](https://modelcontextprotocol.io) server that runs on your computer. Through it, an AI chat in a browser tab reads your project, finds the code it needs and sends back changes. You see each change as a diff. By default, no file changes until you approve it, and you can undo it afterwards.
 
+https://github.com/user-attachments/assets/f012f925-01d0-4223-8dbd-5b1f7e11a59c
+
+<p align="center"><sub>30 seconds, with sound. No player here? <a href="https://djain912.github.io/tab2local/#video">Watch it on the website</a>. Music: Happy Beats &amp; Business Moves Vol. 11 by <a href="https://ende.app/en/sascha">Sascha Ende</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</sub></p>
+
 ![The review page of Tab2Local: changes by Claude, DeepSeek and ChatGPT wait for approval, grouped by project](site/dashboard.webp)
 
 ## Why
