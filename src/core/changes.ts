@@ -188,7 +188,7 @@ export function listHistory(store: Store, offset: number, limit: number, root: s
   tidy(store);
   const rows = store.db.prepare(
     `SELECT * FROM changes WHERE status NOT IN ('pending', 'applying', 'undoing') AND (?1 IS NULL OR id IN (SELECT change_id FROM change_files WHERE root = ?1))
-     ORDER BY closed_at DESC, id LIMIT ?2 OFFSET ?3`,
+     ORDER BY closed_at DESC, rowid DESC LIMIT ?2 OFFSET ?3`,
   );
   return withFiles(store, rows.all(root, limit, offset));
 }

@@ -308,3 +308,10 @@ test('changed words are found, and every character is still there', () => {
   expect(marked('import x from "y";', '}')).toBeNull();
   expect(marked('a '.repeat(1500), 'b '.repeat(1500))).toBeNull();
 });
+
+test('changes decided in the same millisecond are listed the latest first', () => {
+  const ids = Array.from({ length: 8 }, (_, i) => propose(store, `Change ${i}`, [create(`${i}.txt`, 'x\n')]).id);
+  for (const id of ids) closePending(store, id, 'rejected');
+  store.db.exec('UPDATE changes SET closed_at = 1 + (SELECT max(closed_at) FROM changes)');
+  expect(listHistory(store, 0, 10).map((c) => c.id)).toEqual(ids.reverse());
+});
