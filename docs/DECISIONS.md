@@ -150,15 +150,16 @@ What the first try from claude.ai changed (1 January 2027):
 
 ## Tailscale set up by `peekfile start` (1 January 2027, asked for by the user)
 
-- **It asks first, and only a typed yes counts.** The question shows the exact address and says that its name becomes public. Without a terminal, or with an empty answer, nothing is turned on.
+- **It asks first, and only a typed yes counts.** The question shows the exact address and says that its name is visible to everyone. Without a terminal, or with an empty answer, nothing is used. An address given with `--url` counts as a yes.
+- **The address lives only as long as PeekFile.** `tailscale funnel` without `--bg` keeps an address on while it runs itself. PeekFile runs it as its child, and Windows ends that child with PeekFile, even when PeekFile is killed (tried: gone after 0.03 seconds). With `--bg`, which was used first, the address stayed on without PeekFile, and the next program on port 8765 would have been on the internet.
+- **If Tailscale drops the address, for example for an update, PeekFile asks for it again**, first after a second and then less and less often, at most once a minute. This also covers a start with Windows before Tailscale is ready.
+- **An address set up with `--bg` before is turned off and replaced**, if it leads to PeekFile and to nothing else.
 - **What the address leads to already is never replaced.** Funnel works for a whole port, so turning it on would also publish what the user set up for their own devices only. In that case PeekFile stops and shows two ways on.
-- **PeekFile takes its own port before the address is turned on.** Otherwise another program on that port would be on the internet.
-- **An address that already leads to PeekFile is used without a question**, also on another port.
-- **It only happens while no address is known.** If the user turns the address off later, `peekfile start` shows the command but does not turn it on again.
+- **If the computer got another name in Tailscale, PeekFile says so and turns nothing on.** Chats are connected to the old name.
 - **Tests use a stand-in for Tailscale.** The sandbox hides the real one. Windows restores `ProgramFiles` from `ProgramW6432` in each new process, so both have to go.
 - **A background start now waits until the review page is open.** Before, it reported success too early: `peekfile stop` right after it said that nothing was running, and a review page that could not open went unnoticed.
 
-Not tried: the step that turns the address on, with the real Tailscale and an account that never used Funnel.
+Cost: after a start it can take some minutes until the whole internet knows the address again. On Linux and macOS a killed PeekFile may leave the address on until the next start or sign-out. Not tried: an account that never used Funnel, where Tailscale shows a link first.
 
 ## Fixed defects of 0.1
 

@@ -6,4 +6,4 @@ Say which version you used, what you did and what happened. A short script helps
 
 Only the newest version gets fixes. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) says what PeekFile protects, what it does not, and which limits are known.
 
-If you think someone has access who should not, run `peekfile revoke --all`, then `peekfile stop`, and turn the tunnel off with `tailscale funnel --https=443 off`.
+If you think someone has access who should not, run `peekfile revoke --all`, then `peekfile stop`. With Tailscale this also turns the public address off. Turn off any other tunnel yourself.

@@ -35,6 +35,7 @@ function get(url: URL, address?: string): Promise<{ body: string; daysLeft: numb
 
 const reason = (error: unknown) => (error as NodeJS.ErrnoException).code ?? (error as Error).message;
 const isOurs = (body: string, origin: string) => body.includes(`"resource":"${origin}/mcp"`);
+const HINT = 'With Tailscale, look whether it is connected. After a start, it can take some minutes until the whole internet knows the address';
 const METADATA = '/.well-known/oauth-protected-resource';
 
 async function checkPublic(origin: string, port: number): Promise<Result> {
@@ -43,14 +44,14 @@ async function checkPublic(origin: string, port: number): Promise<Result> {
   if (!origin.startsWith('https:')) return ['ok', `Runs at ${origin}, for this computer only`];
   const url = new URL(METADATA, origin);
   const address = await publicAddress(url.hostname);
-  if (!address) return ['problem', `${url.hostname} has no address on the internet. The tunnel is off, or the name is wrong. With Tailscale: tailscale funnel --bg ${port}`];
+  if (!address) return ['problem', `${url.hostname} has no address on the internet. The tunnel is off, or the name is wrong. ${HINT}`];
   try {
     const { body, daysLeft } = await get(url, address);
     if (!isOurs(body, origin)) return ['problem', `${origin} answers, but it is not this PeekFile. The tunnel has to lead to port ${port}`];
     if (daysLeft < RENEW_DAYS) return ['problem', `The certificate of ${url.hostname} ends in ${daysLeft} days. Its renewal does not work`];
     return ['ok', `Chat websites reach ${origin}/mcp. Its certificate is valid for ${daysLeft} more days`];
   } catch (error) {
-    return ['problem', `${origin} cannot be reached from the internet (${reason(error)}). With Tailscale: tailscale funnel --bg ${port}`];
+    return ['problem', `${origin} cannot be reached from the internet (${reason(error)}). ${HINT}`];
   }
 }
 

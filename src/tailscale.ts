@@ -1,17 +1,21 @@
-import { spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { once } from 'node:events';
-import { createServer } from 'node:net';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { PeekError } from './core/pathguard.ts';
 
-/** Runs the Tailscale program. With `isShown` the user sees what it says and can answer it. */
-type Tailscale = (args: string[], isShown?: boolean) => { status: number | null; stdout: string };
-/** What an address of this computer leads to, as "tailscale funnel status --json" tells it. */
+/** The Tailscale program: `run` waits for its answer, `keep` leaves it running. */
+export interface Tailscale {
+  run(args: string[]): string;
+  keep(args: string[]): ChildProcess;
+}
+/** What the addresses of this computer lead to, as "tailscale funnel status --json" tells it. */
 interface Config {
   TCP?: Record<string, unknown>;
   Web?: Record<string, { Handlers?: Record<string, { Proxy?: string }> }>;
   AllowFunnel?: Record<string, boolean>;
+  /** Addresses that are on only as long as the program that asked for them runs. */
+  Foreground?: Record<string, Config>;
 }
 
 const OTHER_WAY = 'Another tunnel works too: peekfile start --url https://<its address>\nApps on this computer, such as Claude Code, need none of this: peekfile connect';
@@ -21,56 +25,59 @@ function installed(): Tailscale {
   const places = { win32: path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Tailscale', 'tailscale.exe'), darwin: '/Applications/Tailscale.app/Contents/MacOS/Tailscale' } as Record<string, string>;
   const place = places[process.platform];
   const program = place && (process.platform === 'win32' || existsSync(place)) ? place : 'tailscale';
-  return (args, isShown = false) => {
-    const { error, status, stdout } = spawnSync(program, args, { encoding: 'utf8', stdio: isShown ? 'inherit' : ['ignore', 'pipe', 'ignore'], windowsHide: true, ...(!isShown && { timeout: 15_000 }) });
-    if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+  return {
+    run(args) {
+      const { error, stdout } = spawnSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, timeout: 15_000 });
+      if ((error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') return stdout ?? '';
       throw new PeekError(`Chat websites are on the internet, so they need a public address for this computer. Tailscale makes one:
 
   1. Install it from https://tailscale.com/download and sign in. Personal use is free.
   2. Run "peekfile start" again. It does the rest.
 
 ${OTHER_WAY}`);
-    }
-    return { status, stdout: stdout ?? '' };
+    },
+    keep: (args) => spawn(program, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }),
   };
 }
 
-/**
- * The public address that leads to `port`. If there is none yet, Tailscale turns it on once the user agrees.
- * `ask` is missing where nobody can answer.
- */
-export async function publicAddress(port: number, ask: ((question: string) => Promise<boolean>) | undefined, tailscale: Tailscale = installed()): Promise<string> {
+function look(tailscale: Tailscale) {
   const read = <T>(...args: string[]): T | undefined => {
+    const text = tailscale.run(args);
     try {
-      return (JSON.parse(tailscale(args).stdout) as T | null) ?? undefined;
-    } catch (error) {
-      if (error instanceof SyntaxError) return undefined;
-      throw error;
+      return (JSON.parse(text) as T | null) ?? undefined;
+    } catch {
+      return undefined;
     }
   };
   const state = read<{ BackendState?: string; Self?: { DNSName?: string } }>('status', '--json', '--peers=false');
-  if (state?.BackendState !== 'Running') throw new PeekError('Tailscale is installed, but not connected. Open it, sign in and turn it on. Then run "peekfile start" again.');
-  const host = state.Self?.DNSName?.replace(/\.$/, '');
+  return {
+    isConnected: state?.BackendState === 'Running',
+    host: state?.Self?.DNSName?.replace(/\.$/, ''),
+    config: () => read<Config>('funnel', 'status', '--json') ?? {},
+  };
+}
+
+/** Whether `place`, such as "pc.example.ts.net:443", leads to `port` of this computer and nowhere else. */
+function leadsHere({ Web }: Config, place: string, port: number): boolean {
+  const handlers = Object.entries(Web?.[place]?.Handlers ?? {});
+  return handlers.length === 1 && handlers[0]![0] === '/' && [`http://127.0.0.1:${port}`, `http://localhost:${port}`].includes(handlers[0]![1].Proxy ?? '');
+}
+
+const isOn = (config: Config, place: string, port: number) => [config, ...Object.values(config.Foreground ?? {})].some((one) => one.AllowFunnel?.[place] && leadsHere(one, place, port));
+
+/**
+ * The public address that this computer gets from Tailscale, once the user agrees to it. Nothing is turned on yet.
+ * `ask` is missing where nobody can answer.
+ */
+export async function choosePublicAddress(port: number, ask: ((question: string) => Promise<boolean>) | undefined, tailscale = installed()): Promise<string> {
+  const { isConnected, host, config } = look(tailscale);
+  if (!isConnected) throw new PeekError('Tailscale is installed, but not connected. Open it, sign in and turn it on. Then run "peekfile start" again.');
   if (!host) throw new PeekError('Tailscale has no name for this computer. Turn on MagicDNS at https://login.tailscale.com/admin/dns, then run "peekfile start" again.');
-
-  const config = () => read<Config>('funnel', 'status', '--json') ?? {};
-  const leadsHere = ({ Web }: Config, place: string) => {
-    const handlers = Object.entries(Web?.[place]?.Handlers ?? {});
-    return handlers.length === 1 && handlers[0]![0] === '/' && [`http://127.0.0.1:${port}`, `http://localhost:${port}`].includes(handlers[0]![1].Proxy ?? '');
-  };
-  /** The address that is on the internet now and leads to PeekFile, and nowhere else. */
-  const findOn = (now: Config) => {
-    const place = Object.keys(now.AllowFunnel ?? {}).find((at) => now.AllowFunnel![at] && at.startsWith(`${host}:`) && leadsHere(now, at));
-    return place && new URL(`https://${place}`).origin;
-  };
-  const before = config();
-  const address = findOn(before);
-  if (address) return address;
-
-  const command = `tailscale funnel --bg ${port}`;
-  // Funnel puts everything behind this port on the internet, also what the user set up for their own devices only.
-  if (before.TCP?.['443'] && !leadsHere(before, `${host}:443`)) {
-    throw new PeekError(`https://${host} already leads to something else on this computer, and PeekFile leaves that alone. "tailscale serve status" shows it.
+  const origin = `https://${host}`;
+  const now = config();
+  if (isOn(now, `${host}:443`, port)) return origin;
+  if (now.TCP?.['443'] && !leadsHere(now, `${host}:443`, port)) {
+    throw new PeekError(`${origin} already leads to something else on this computer, and PeekFile leaves that alone. "tailscale serve status" shows it.
 
 Either free it, if you no longer need it, and run "peekfile start" again:
 
@@ -78,29 +85,63 @@ Either free it, if you no longer need it, and run "peekfile start" again:
 
 Or use another port:
 
-  tailscale funnel --bg --https=10000 ${port}
-  peekfile start --url https://${host}:10000`);
+  peekfile start --url ${origin}:10000`);
   }
-  if (!ask) throw new PeekError(`This computer needs a public address first. Run "peekfile start" in a terminal, which asks before it turns one on. Or do it yourself:\n\n  ${command}\n  peekfile start --url https://${host}`);
-  const isWanted = await ask(`Chat websites are on the internet, so they need a public address for this computer. Tailscale can turn this one on:
+  if (!ask) throw new PeekError(`This computer needs a public address first. Run "peekfile start" in a terminal, which asks you about it. Or agree to it here:\n\n  peekfile start --url ${origin}`);
+  const isWanted = await ask(`Chat websites are on the internet, so they need a public address for this computer. Tailscale can give it this one:
 
-  https://${host}
+  ${origin}
 
-Anyone can see this name and open the address, but without a code from you they get no further than the sign-in page. It leads only to port ${port} of this computer, where PeekFile answers while it runs. To turn it off again: tailscale funnel --https=443 off
+Anyone can see this name and open the address, but without a code from you they get no further than the sign-in page. It is on only while PeekFile runs, and leads to nothing else on this computer.
 
-Turn it on? [y/N] `);
+Use it? [y/N] `);
   if (!isWanted) throw new PeekError(`Nothing was changed.\n\n${OTHER_WAY}`);
+  return origin;
+}
 
-  // Whatever listens on this port is on the internet from now on, so make sure first that it is not another program.
-  const holder = createServer((socket) => socket.destroy()).listen(port, '127.0.0.1');
-  await once(holder, 'listening');
+const LONGEST_WAIT = 60_000;
+
+/**
+ * Turns an address of Tailscale on for as long as this process runs, and again whenever Tailscale drops it.
+ * Our server has to have `port` already, or another program could be the one on the internet.
+ * Resolves with what the user has to know if it is not on soon. Other tunnels are left to the user.
+ */
+export async function keepPublic(origin: string, port: number, tailscale = installed(), patience = 10_000): Promise<string | undefined> {
+  const { hostname, port: own } = new URL(origin);
+  if (!hostname.endsWith('.ts.net')) return undefined;
+  let seen;
   try {
-    tailscale(['funnel', '--bg', String(port)], true);
-  } finally {
-    holder.close();
+    seen = look(tailscale);
+  } catch {
+    return 'PeekFile does not find Tailscale on this computer, so it cannot turn this address on. You get Tailscale from https://tailscale.com/download.';
   }
-  const turnedOn = findOn(config());
-  if (!turnedOn) throw new PeekError('Tailscale did not turn the address on. Its own message is above. Once that is solved, run "peekfile start" again.');
-  console.log('\nThe address is on. The first time, it can take some minutes until the whole internet knows it. "peekfile doctor" checks that.\n');
-  return turnedOn;
+  const { host, config } = seen;
+  if (host && host !== hostname) return `Tailscale now calls this computer ${host}, so ${hostname} does not lead here. To use the new name, run "peekfile start --url https://${host}" and connect your chats again.`;
+  const at = `--https=${own || 443}`;
+  const place = `${hostname}:${own || 443}`;
+
+  let said = '';
+  let wait = 500;
+  let child: ChildProcess;
+  const turnOn = () => {
+    // Turned on by hand or by an earlier version, it would stay on without PeekFile.
+    if (leadsHere(config(), place, port)) tailscale.run(['funnel', at, 'off']);
+    const since = Date.now();
+    let heard = '';
+    child = tailscale.keep(['funnel', at, String(port)]);
+    for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', (text: string) => (said = heard = (heard + text).slice(-2000)));
+    child.on('error', () => {}).on('close', () => {
+      wait = Date.now() - since > LONGEST_WAIT ? 500 : Math.min(wait * 2, LONGEST_WAIT);
+      setTimeout(turnOn, wait).unref();
+    });
+  };
+  turnOn();
+  process.on('exit', () => child.kill());
+
+  for (const deadline = Date.now() + patience; Date.now() < deadline; await sleep(200)) {
+    if (isOn(config(), place, port)) return undefined;
+    const link = /https:\/\/login\.tailscale\.com\/\S+/.exec(said)?.[0];
+    if (link) return `One step is left: Tailscale needs your permission for public addresses. Open this, and the address turns on by itself:\n\n  ${link}`;
+  }
+  return `The public address is not on yet, and PeekFile keeps trying while it runs. Look whether Tailscale is open and connected.${said && ` It says: ${said.trim()}`}`;
 }

@@ -43,7 +43,7 @@ Now connect [a web chat](#connect-a-web-chat) or [an app on your computer](#conn
 Chat websites reach your computer over the internet, so this needs a tunnel. These steps use [Tailscale Funnel](https://tailscale.com/kb/1223/funnel). Requests stay encrypted until they arrive on your computer.
 
 1. [Install Tailscale](https://tailscale.com/download) and sign in. Personal use is free.
-2. Start PeekFile. The first time, it shows the public address your computer would get, and turns it on if you say yes. If Tailscale shows a link, open it: it allows public addresses for your account.
+2. Start PeekFile. The first time, it shows the public address your computer would get, and uses it if you say yes. If PeekFile shows a link of Tailscale, open it: it allows public addresses for your account.
 
    ```
    peekfile start
@@ -57,7 +57,7 @@ You approve changes on the review page, not in the chat. That page is never on t
 
 Only the chat websites in the table above and programs on your own computer can sign in. Others are refused.
 
-To cut access, press Disconnect under AI apps, or run `peekfile revoke --all`. To take the computer off the internet, run `peekfile stop` and `tailscale funnel --https=443 off`. To turn the address on again: `tailscale funnel --bg 8765`.
+To cut access, press Disconnect under AI apps, or run `peekfile revoke --all`. To take the computer off the internet, run `peekfile stop`. The public address is on only while PeekFile runs: it goes off when PeekFile ends, however that happens, and comes back with the next start. It can then take some minutes until chat websites find it again.
 
 If something does not work, run `peekfile doctor`. It checks the address from outside too.
 
@@ -153,7 +153,7 @@ From then on, the AI gives you a link in the chat for each change it proposes. `
 | `peekfile connect` | Shows how to connect an AI app on this computer |
 | `peekfile start [--url <address>]` | Lets chat websites connect, and opens the review page |
 | `peekfile start --background` | The same without a terminal |
-| `peekfile stop` | Ends PeekFile, wherever it was started |
+| `peekfile stop` | Ends PeekFile, wherever it was started, and turns the public address off |
 | `peekfile autostart [on \| off]` | Starts it in the background when you sign in to Windows |
 | `peekfile phone [--url <address> \| --off]` | Lets your phone open the review page, and makes a new PIN |
 | `peekfile pair` | Makes a pairing code. It works once and for two minutes |
