@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Djain912/tab2local",
+  "title": "Tab2Local",
+  "description": "Lets AI chats read a project on your computer and propose changes. You approve each change.",
+  "version": "0.3.2",
+  "websiteUrl": "https://djain912.github.io/tab2local/",
+  "repository": {
+    "url": "https://github.com/Djain912/tab2local",
+    "source": "github",
+    "id": "1520582695"
+  },
+  "icons": [
+    { "src": "https://djain912.github.io/tab2local/icon-180.png", "mimeType": "image/png", "sizes": ["180x180"] }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "tab2local",
+      "version": "0.3.2",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "stdio" }]
+    }
+  ]
+}

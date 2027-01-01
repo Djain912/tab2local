@@ -31,4 +31,4 @@ It is plain HTML and CSS in `site`, without a build step. Open `site/index.html`
 
 ## Releases
 
-Set the version in `package.json`, commit, and push a tag such as `v0.3.0`. The release workflow tests it and attaches the package to a GitHub release. The command in the README installs from npm, so publish it there too: with `npm publish`, or in the workflow once the repository variable `NPM` is `yes` and npm trusts `release.yml`.
+Set the version in `package.json`, commit, and push a tag such as `v0.3.0`. The release workflow tests it and attaches the package to a GitHub release. The command in the README installs from npm, so publish it there too: with `npm publish`, or in the workflow once the repository variable `NPM` is `yes` and npm trusts `release.yml`. Then start the workflow "MCP registry" on GitHub, which puts that version into the official MCP registry.
