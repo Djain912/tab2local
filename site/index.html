@@ -22,6 +22,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Tab2Local for AI assistants">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Tab2Local", "description": "Let an AI chat in your browser, such as Claude, DeepSeek or Gemini, read the project on your computer and edit it once you approve. Free, open source MCP server.", "url": "https://djain912.github.io/tab2local/", "image": "https://djain912.github.io/tab2local/share.png", "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows, macOS, Linux", "softwareRequirements": "Node.js 24 or later", "downloadUrl": "https://github.com/Djain912/tab2local/releases/latest", "license": "https://www.apache.org/licenses/LICENSE-2.0", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "Djain912", "url": "https://github.com/Djain912"}, "sameAs": "https://github.com/Djain912/tab2local"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoObject", "name": "Tab2Local in 30 seconds", "description": "A coding agent reaches its limit, the chat in the browser cannot see the files, and Tab2Local connects the two: the AI reads the project, suggests a change, and you approve or reject it.", "thumbnailUrl": "https://djain912.github.io/tab2local/video.webp", "contentUrl": "https://djain912.github.io/tab2local/video.mp4", "uploadDate": "2027-01-01T12:00:00Z", "duration": "PT30S"}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -73,7 +74,7 @@
     <div class="lead">
       <h1><span>Your browser</span> <span>AI chat edits</span> <span>your local files</span></h1>
       <p>Ask Claude, DeepSeek, Gemini or another AI chat to work on a project on your computer. It reads your files and sends its changes back. Nothing changes until you press Approve, unless you choose otherwise.</p>
-      <div class="actions"><a class="button" href="#connect">Connect your AI</a><a class="button ghost" href="#how">See how it works</a></div>
+      <div class="actions"><a class="button" href="#connect">Connect your AI</a><a class="button ghost" href="#video">Watch the 30 second video</a></div>
       <p class="small">Free and open source. For developers: it is an MCP server that runs on your computer.</p>
     </div>
     <figure class="hub">
@@ -107,6 +108,17 @@
       </ul>
     </figure>
   </div>
+  <figure class="wrap film" id="video">
+    <div class="screen">
+    <video id="film" controls playsinline preload="none" width="1920" height="1080" poster="video.webp" aria-label="Tab2Local in 30 seconds">
+      <source src="video.mp4" type="video/mp4">
+      <track kind="captions" src="video.vtt" srclang="en" label="English">
+      <a href="video.mp4">Watch the video</a>
+    </video>
+    <button id="play" type="button" aria-label="Play the video" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.2v13.6c0 .8.9 1.3 1.6.8l10-6.8a1 1 0 0 0 0-1.6l-10-6.8A1 1 0 0 0 8 5.2Z"/></svg></button>
+    </div>
+    <figcaption class="small">Tab2Local in 30 seconds, with sound and captions. Music: Happy Beats &amp; Business Moves Vol. 11 by <a href="https://ende.app/en/sascha">Sascha Ende</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</figcaption>
+  </figure>
 </section>
 
 <section class="light" id="how">
@@ -564,6 +576,10 @@ FILE shop/src/cart.ts</pre></div></div>
 </footer>
 
 <script>
+const film = document.getElementById('film'), play = document.getElementById('play');
+play.hidden = false;
+play.onclick = () => { film.play(); film.focus(); };
+film.onplay = () => { play.hidden = true; };
 const demo = document.getElementById('demo');
 const menu = document.getElementById('menu');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');

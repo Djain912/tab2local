@@ -13,6 +13,14 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## The video on the website
+
+`site/video.mp4` is not part of the installed program.
+
+- Music: [Happy Beats & Business Moves Vol. 11](https://ende.app/en) by Sascha Ende, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Shortened, filtered and mixed with voice and sounds.
+- Sounds: [Kenney](https://kenney.nl/), CC0.
+- Voice: made on a computer with [Kokoro](https://github.com/hexgrad/kokoro), Apache License 2.0. It is not a recording of a person.
+
 ## Names and logos
 
 The names and logos of AI products belong to their owners. They show which chats Tab2Local can be used with. Their owners are not connected to Tab2Local and do not endorse it.

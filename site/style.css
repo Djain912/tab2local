@@ -180,6 +180,14 @@ code, pre { font-family: var(--mono); font-size: .875rem; }
 
 figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 figcaption { margin-top: 1.25rem; }
+.film { padding-block: clamp(2rem, 4vw, 3rem) clamp(3rem, 7vw, 6rem); }
+.film video { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; }
+.screen { position: relative; }
+#play { position: absolute; inset: 0; margin: auto; width: clamp(3.5rem, 8vw, 5.5rem); aspect-ratio: 1; border: 2px solid #fff; border-radius: 50%; background: #000; color: #fff; cursor: pointer; }
+#play:not([hidden]) { display: grid; place-items: center; }
+#play:hover { background: #fff; color: #000; border-color: #000; }
+#play svg { width: 45%; height: auto; }
+.film figcaption { margin-top: .875rem; color: var(--soft); font-size: .9375rem; }
 figcaption p, .points p { margin-top: .25rem; }
 /* The widths follow the shapes of the two pictures, so that they are equally high. */
 .shots { display: grid; grid-template-columns: minmax(0, 159fr) minmax(0, 173fr); gap: 2rem; }
