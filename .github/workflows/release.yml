@@ -1,17 +1,44 @@
-# Publishes a tag such as v1.0.0 to npm. npm trusts this workflow by name, so there is no token to steal:
-# on npmjs.com, add this repository and "release.yml" as the trusted publisher of the package.
-# npm also compares "repository" in package.json with this repository, so set that before the first release.
+# Turns a tag such as v1.0.0 into a GitHub release with the finished package, which the README installs.
 name: Release
 on:
   push:
     tags: ['v*']
 permissions:
   contents: read
-  id-token: write
 jobs:
-  publish:
+  github:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      # Without the version in its name, the address of the newest package never changes.
+      - run: mv "$(npm pack --silent | tail -1)" tab2local.tgz
+      - run: gh release create "$GITHUB_REF_NAME" tab2local.tgz --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Off until the repository variable NPM is "yes". npm trusts this workflow by name, so there is no token to steal:
+  # publish the first version by hand, then add this repository and "release.yml" as trusted publisher on npmjs.com.
+  npm:
+    needs: github
+    if: vars.NPM == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,8 +48,5 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - run: npm ci
-      - run: npm run check
-      - run: npm test
       - run: npm publish

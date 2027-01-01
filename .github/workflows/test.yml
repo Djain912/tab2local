@@ -26,4 +26,4 @@ jobs:
       - run: npm run build
       - run: npx vitest run test/e2e
         env:
-          PEEKFILE_CLI: dist/cli.js
+          TAB2LOCAL_CLI: dist/cli.js

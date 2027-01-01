@@ -1,5 +1,7 @@
 # PeekFile: build plan
 
+> This is the plan from before the first line of code, kept as it was. PeekFile is called Tab2Local since 1 January 2027. Where the two differ, [DECISIONS.md](DECISIONS.md) is right.
+
 A local file bridge for AI chats where nothing changes on disk until you approve it.
 
 "PeekFile" is the chosen name. The npm name `peekfile` was unused on 31 December 2026. A web search found no product called PeekFile, but some file viewers have similar names (File Peek, filePeeker, PowerToys Peek). Trademarks, GitHub and web domains were not checked.

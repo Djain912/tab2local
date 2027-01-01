@@ -1,0 +1,27 @@
+name: Something does not work
+description: A bug, or a chat that does not connect or read
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out reading links, pairing codes, PINs and the public address of your computer.
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Which chat or app?
+      placeholder: For example claude.ai, DeepSeek or Claude Code
+  - type: textarea
+    attributes:
+      label: Output of "tab2local doctor"
+      description: It shows your public address and your folders. Replace those first.
+      render: text
+  - type: input
+    attributes:
+      label: System and Node.js version
+      placeholder: For example Windows 11, Node.js 24.11
+    validations:
+      required: true
