@@ -21,7 +21,7 @@ body:
       render: text
   - type: input
     attributes:
-      label: System and Node.js version
-      placeholder: For example Windows 11, Node.js 24.11
+      label: Versions of Tab2Local, Node.js and your system
+      placeholder: For example 0.2.0 (npm ls -g tab2local shows it), 24.11, Windows 11
     validations:
       required: true

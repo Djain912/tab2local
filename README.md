@@ -62,7 +62,7 @@ To sign in, your plan at that website must allow custom connectors. If you try o
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 24 or later.
+You need [Node.js](https://nodejs.org) 24 or later. Tab2Local is used on Windows 11. Its automatic tests also pass on macOS and Linux, but nobody has used it there yet.
 
 **1. Install Tab2Local**
 

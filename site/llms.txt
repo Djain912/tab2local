@@ -2,7 +2,7 @@
 
 > Tab2Local is a free, open source MCP server that runs on the user's own computer. Through it, an AI chat in a browser tab reads the user's project and proposes changes to its files. By default, no file changes until the user approves the change on a review page, and applied changes can be undone.
 
-It is for people who want to use a web chat on a local project without copying code back and forth, for example when their coding agent has reached its usage limit. License: Apache 2.0. Needs Node.js 24 or later. Tested on Windows 11.
+It is for people who want to use a web chat on a local project without copying code back and forth, for example when their coding agent has reached its usage limit. License: Apache 2.0. Needs Node.js 24 or later. Used on Windows 11. The automatic tests also pass on macOS and Linux, but nobody has used it there yet.
 
 ## How a chat connects
 

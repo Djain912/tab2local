@@ -271,5 +271,6 @@ It does not promise that a web chat always works after an agent limit. On 2027-0
 
 - A conversation with a live model. The Claude Code login on this machine had expired.
 - Claude Desktop itself.
-- Linux and macOS, and Node 26. Tests ran on Windows 11 with Node 24.11.
+- Daily use on Linux and macOS. The tests pass there on GitHub since 1 January 2027, except those that only make sense on Windows.
+- Node 26.
 - Search in a OneDrive folder whose files are online only. Reading such a file downloads it.
