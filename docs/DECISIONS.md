@@ -251,11 +251,11 @@ It names many chats, in the drawing at the top and in the setup, without saying 
 
 It is online at https://djain912.github.io/tab2local/ since 1 January 2027, from the folder `site` of the main branch. `llms.txt` tells AI assistants in plain text what Tab2Local does and leads to the Markdown files here, so there is no second copy of the guide. The questions carry their schema.org marks on the visible text for the same reason. There is no `robots.txt`, because crawlers read only the one at the root of `djain912.github.io`, and that one allows everything.
 
-Its motion is CSS, tied to scrolling where the browser supports that, and the page is complete without it. The demo stops at the proposal and never approves by itself, because that is the point of Tab2Local.
+Nothing moves while you scroll: the user found those animations unnecessary (1 January 2027). Only the strands at the top move, and what you press in the demo. The demo stops at the proposal and never approves by itself, because that is the point of Tab2Local.
 
-Since 2027-01-01 it has nine sections, so that every feature is on it: the demo, the agent limit, the three ways to connect, reading, changes, what it can and cannot do, all features, setup per chat, and questions. The two switches are radio buttons and `:has()`, so they work without script and with the arrow keys. Each way to connect is drawn as one route, with the logo where the user decides.
+Since 1 January 2027 it is written for people who do not know what MCP is. The user said that the earlier page, with nine sections and setup by commands, was too hard to understand. Now you choose your AI and see six steps with small pictures, for one of four ways: add a connector, paste a text, upload a file, or use an app. The choices are radio buttons and `:has()`, so they work without script and with the arrow keys. The list of all features is at the end, closed. The menu names in the connector steps come from the help pages of Claude, ChatGPT, Grok, Mistral and Perplexity, read that day, and only Claude's were tried. Check them when a website changes its menus.
 
-The pictures show the real review page with made-up projects. Take them again when that page changes, and never from real data: the settings page shows the path of the folder. The project map on the page is real output too.
+The two pictures of the review page are real, with made-up projects. Take them again when that page changes, and never from real data. The small windows in the steps are drawn in HTML with the words of the real pages, so change them together.
 
 The rules for layout and wording came from the public guides of Hallmark, Unslop and Astryx, read and not installed. No design guide called Hairline was found. Sections of linear.app, planetscale.com, code.visualstudio.com and amplitude.com in the 21st library were examples for the structure; nothing was copied.
 

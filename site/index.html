@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tab2Local: your browser AI chat edits your local files</title>
-<meta name="description" content="Free, open source MCP server. An AI chat in your browser, such as Claude, DeepSeek or Qwen, reads the project on your computer and edits it once you approve.">
+<meta name="description" content="Let an AI chat in your browser, such as Claude, DeepSeek or Gemini, read the project on your computer and edit it once you approve. Free, open source MCP server.">
 <link rel="canonical" href="https://djain912.github.io/tab2local/">
 <meta property="og:site_name" content="Tab2Local">
 <meta property="og:title" content="Tab2Local: your browser AI chat edits your local files">
@@ -21,7 +21,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Tab2Local for AI assistants">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Tab2Local", "description": "Free, open source MCP server. An AI chat in your browser, such as Claude, DeepSeek or Qwen, reads the project on your computer and edits it once you approve.", "url": "https://djain912.github.io/tab2local/", "image": "https://djain912.github.io/tab2local/share.png", "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows, macOS, Linux", "softwareRequirements": "Node.js 24 or later", "downloadUrl": "https://github.com/Djain912/tab2local/releases/latest", "license": "https://www.apache.org/licenses/LICENSE-2.0", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "Djain912", "url": "https://github.com/Djain912"}, "sameAs": "https://github.com/Djain912/tab2local"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Tab2Local", "description": "Let an AI chat in your browser, such as Claude, DeepSeek or Gemini, read the project on your computer and edit it once you approve. Free, open source MCP server.", "url": "https://djain912.github.io/tab2local/", "image": "https://djain912.github.io/tab2local/share.png", "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows, macOS, Linux", "softwareRequirements": "Node.js 24 or later", "downloadUrl": "https://github.com/Djain912/tab2local/releases/latest", "license": "https://www.apache.org/licenses/LICENSE-2.0", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "Djain912", "url": "https://github.com/Djain912"}, "sameAs": "https://github.com/Djain912/tab2local"}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -55,73 +55,80 @@
     <a class="brand" href="#main"><svg width="30" height="30" aria-hidden="true"><use href="#mark"/></svg><span>Tab2Local <small>Browser tab to your computer</small></span></a>
     <button class="button ghost small menu" popovertarget="menu">Menu</button>
     <nav id="menu" aria-label="Page" popover>
-      <a href="#connect">Ways to connect</a>
-      <a href="#changes">Changes</a>
+      <a class="narrow" href="#connect">Connect your AI</a>
+      <a href="#how">How it works</a>
+      <a href="#changes">Your changes</a>
       <a href="#safety">Safety</a>
-      <a href="#features">All features</a>
       <a href="#questions">Questions</a>
       <a href="https://github.com/Djain912/tab2local">GitHub</a>
     </nav>
-    <a class="button small" href="#setup">Set it up</a>
+    <a class="button small" href="#connect">Connect your AI</a>
   </div>
 </header>
 
 <main id="main">
 
 <section class="hero dark">
-  <div class="wrap">
-    <div class="open">
-      <div class="lead">
-        <h1><span><span>Your browser</span></span> <span><span>AI chat edits</span></span> <span><span>your local files</span></span></h1>
-        <p>Tab2Local is an MCP server that runs on your computer. Through it, an AI chat in your browser reads your project and sends back changes. By default, no file changes until you approve it.</p>
-        <div class="actions"><a class="button" href="#setup">Set it up</a><a class="button ghost" href="#connect">See how chats connect</a></div>
-      </div>
-      <figure class="hub staged">
-        <svg class="strands" viewBox="0 0 600 480" preserveAspectRatio="none" aria-hidden="true"><g><path pathLength="100" d="M50 16V196C50 252 270 232 270 292"/><path pathLength="100" d="M150 16V196C150 252 282 232 282 292"/><path pathLength="100" d="M250 16V196C250 252 294 232 294 292"/><path pathLength="100" d="M350 16V196C350 252 306 232 306 292"/><path pathLength="100" d="M450 16V196C450 252 318 232 318 292"/><path pathLength="100" d="M550 16V196C550 252 330 232 330 292"/><path pathLength="100" d="M282 344C282 392 75 372 75 424"/><path pathLength="100" d="M294 344C294 392 225 372 225 424"/><path pathLength="100" d="M306 344C306 392 375 372 375 424"/><path pathLength="100" d="M318 344C318 392 525 372 525 424"/></g><g class="run"><path pathLength="100" d="M50 16V196C50 252 270 232 270 292"/><path pathLength="100" d="M150 16V196C150 252 282 232 282 292"/><path pathLength="100" d="M250 16V196C250 252 294 232 294 292"/><path pathLength="100" d="M350 16V196C350 252 306 232 306 292"/><path pathLength="100" d="M450 16V196C450 252 318 232 318 292"/><path pathLength="100" d="M550 16V196C550 252 330 232 330 292"/><path pathLength="100" d="M282 344C282 392 75 372 75 424"/><path pathLength="100" d="M294 344C294 392 225 372 225 424"/><path pathLength="100" d="M306 344C306 392 375 372 375 424"/><path pathLength="100" d="M318 344C318 392 525 372 525 424"/></g></svg>
-        <ul class="from" aria-label="AI chats in your browser">
-          <li><span><svg aria-hidden="true"><use href="#claude"/></svg>Claude</span></li>
-          <li><span><svg aria-hidden="true"><use href="#chatgpt"/></svg>ChatGPT</span></li>
-          <li><span><svg aria-hidden="true"><use href="#qwen"/></svg>Qwen</span></li>
-          <li><span><svg aria-hidden="true"><use href="#deepseek"/></svg>DeepSeek</span></li>
-          <li><span><svg aria-hidden="true"><use href="#kimi"/></svg>Kimi</span></li>
-          <li><span><svg aria-hidden="true"><use href="#gemini"/></svg>Gemini</span></li>
-          <li><span><svg aria-hidden="true"><use href="#copilot"/></svg>Copilot</span></li>
-          <li><span><svg aria-hidden="true"><use href="#mistral"/></svg>Mistral</span></li>
-          <li><span><svg aria-hidden="true"><use href="#grok"/></svg>Grok</span></li>
-          <li><span><svg aria-hidden="true"><use href="#perplexity"/></svg>Perplexity</span></li>
-          <li><span><svg aria-hidden="true"><use href="#zai"/></svg>Z.ai</span></li>
-          <li><span><svg aria-hidden="true"><use href="#meta"/></svg>Meta AI</span></li>
-          <li><span><svg aria-hidden="true"><use href="#huggingchat"/></svg>HuggingChat</span></li>
-          <li><span><svg aria-hidden="true"><use href="#poe"/></svg>Poe</span></li>
-          <li><span><svg aria-hidden="true"><use href="#minimax"/></svg>MiniMax</span></li>
-          <li><span><svg aria-hidden="true"><use href="#doubao"/></svg>Doubao</span></li>
-          <li><span><svg aria-hidden="true"><use href="#manus"/></svg>Manus</span></li>
-          <li><span><svg aria-hidden="true"><use href="#more"/></svg>Others</span></li>
-        </ul>
-        <p class="edge"><span>In your browser</span><svg aria-hidden="true"><use href="#mark"/></svg><span>On your computer</span></p>
-        <ul class="to" aria-label="Files on your computer">
-          <li><span><svg aria-hidden="true"><use href="#file"/></svg>cart.ts</span></li>
-          <li><span><svg aria-hidden="true"><use href="#file"/></svg>index.html</span></li>
-          <li><span><svg aria-hidden="true"><use href="#file"/></svg>app.py</span></li>
-          <li><span><svg aria-hidden="true"><use href="#file"/></svg>README.md</span></li>
-        </ul>
-      </figure>
+  <div class="wrap open">
+    <div class="lead">
+      <h1><span>Your browser</span> <span>AI chat edits</span> <span>your local files</span></h1>
+      <p>Ask Claude, DeepSeek, Gemini or another AI chat to work on a project on your computer. It reads your files and sends its changes back. Nothing changes until you press Approve, unless you choose otherwise.</p>
+      <div class="actions"><a class="button" href="#connect">Connect your AI</a><a class="button ghost" href="#how">See how it works</a></div>
+      <p class="small">Free and open source. For developers: it is an MCP server that runs on your computer.</p>
     </div>
+    <figure class="hub">
+      <svg class="strands" viewBox="0 0 600 480" preserveAspectRatio="none" aria-hidden="true"><g><path pathLength="100" d="M50 16V196C50 252 270 232 270 292"/><path pathLength="100" d="M150 16V196C150 252 282 232 282 292"/><path pathLength="100" d="M250 16V196C250 252 294 232 294 292"/><path pathLength="100" d="M350 16V196C350 252 306 232 306 292"/><path pathLength="100" d="M450 16V196C450 252 318 232 318 292"/><path pathLength="100" d="M550 16V196C550 252 330 232 330 292"/><path pathLength="100" d="M282 344C282 392 75 372 75 424"/><path pathLength="100" d="M294 344C294 392 225 372 225 424"/><path pathLength="100" d="M306 344C306 392 375 372 375 424"/><path pathLength="100" d="M318 344C318 392 525 372 525 424"/></g><g class="run"><path pathLength="100" d="M50 16V196C50 252 270 232 270 292"/><path pathLength="100" d="M150 16V196C150 252 282 232 282 292"/><path pathLength="100" d="M250 16V196C250 252 294 232 294 292"/><path pathLength="100" d="M350 16V196C350 252 306 232 306 292"/><path pathLength="100" d="M450 16V196C450 252 318 232 318 292"/><path pathLength="100" d="M550 16V196C550 252 330 232 330 292"/><path pathLength="100" d="M282 344C282 392 75 372 75 424"/><path pathLength="100" d="M294 344C294 392 225 372 225 424"/><path pathLength="100" d="M306 344C306 392 375 372 375 424"/><path pathLength="100" d="M318 344C318 392 525 372 525 424"/></g></svg>
+      <ul class="from" aria-label="AI chats in your browser">
+        <li><span><svg aria-hidden="true"><use href="#claude"/></svg>Claude</span></li>
+        <li><span><svg aria-hidden="true"><use href="#chatgpt"/></svg>ChatGPT</span></li>
+        <li><span><svg aria-hidden="true"><use href="#qwen"/></svg>Qwen</span></li>
+        <li><span><svg aria-hidden="true"><use href="#deepseek"/></svg>DeepSeek</span></li>
+        <li><span><svg aria-hidden="true"><use href="#kimi"/></svg>Kimi</span></li>
+        <li><span><svg aria-hidden="true"><use href="#gemini"/></svg>Gemini</span></li>
+        <li><span><svg aria-hidden="true"><use href="#copilot"/></svg>Copilot</span></li>
+        <li><span><svg aria-hidden="true"><use href="#mistral"/></svg>Mistral</span></li>
+        <li><span><svg aria-hidden="true"><use href="#grok"/></svg>Grok</span></li>
+        <li><span><svg aria-hidden="true"><use href="#perplexity"/></svg>Perplexity</span></li>
+        <li><span><svg aria-hidden="true"><use href="#zai"/></svg>Z.ai</span></li>
+        <li><span><svg aria-hidden="true"><use href="#meta"/></svg>Meta AI</span></li>
+        <li><span><svg aria-hidden="true"><use href="#huggingchat"/></svg>HuggingChat</span></li>
+        <li><span><svg aria-hidden="true"><use href="#poe"/></svg>Poe</span></li>
+        <li><span><svg aria-hidden="true"><use href="#minimax"/></svg>MiniMax</span></li>
+        <li><span><svg aria-hidden="true"><use href="#doubao"/></svg>Doubao</span></li>
+        <li><span><svg aria-hidden="true"><use href="#manus"/></svg>Manus</span></li>
+        <li><span><svg aria-hidden="true"><use href="#more"/></svg>Others</span></li>
+      </ul>
+      <p class="edge"><span>In your browser</span><svg aria-hidden="true"><use href="#mark"/></svg><span>On your computer</span></p>
+      <ul class="to" aria-label="Files on your computer">
+        <li><span><svg aria-hidden="true"><use href="#file"/></svg>cart.ts</span></li>
+        <li><span><svg aria-hidden="true"><use href="#file"/></svg>index.html</span></li>
+        <li><span><svg aria-hidden="true"><use href="#file"/></svg>app.py</span></li>
+        <li><span><svg aria-hidden="true"><use href="#file"/></svg>README.md</span></li>
+      </ul>
+    </figure>
+  </div>
+</section>
 
-    <div class="demo staged" id="demo" data-state="waiting" role="group" aria-label="Demo: a web chat fixes a bug in a project on your computer">
+<section class="light" id="how">
+  <div class="wrap">
+    <div class="intro">
+      <h2>How it works</h2>
+      <p>You ask, the AI suggests, you decide. Try it here with a small made-up shop: press Approve and watch the file change.</p>
+    </div>
+    <div class="demo dark" id="demo" data-state="waiting" role="group" aria-label="Demo: a web chat fixes a bug in a project on your computer">
       <div class="pane chat">
-        <h2>Web chat, in a browser tab</h2>
+        <h3><b>1</b> You ask in your web chat</h3>
         <p class="you">The cart total in my shop project is wrong. Find the bug and fix it.</p>
         <ul class="calls">
-          <li>project_map <span>shop</span></li>
-          <li>read_file <span>shop/src/cart.ts</span></li>
-          <li>propose_changes <span>1 file</span></li>
+          <li>Looks through the project</li>
+          <li>Opens src/cart.ts</li>
+          <li>Sends a change</li>
         </ul>
         <p>The total ignores the quantity. My fix waits in Tab2Local.</p>
       </div>
 
       <div class="pane review light">
-        <h2>Tab2Local, on your computer</h2>
+        <h3><b>2</b> Tab2Local shows you the change</h3>
         <p class="title">Count the quantity in the total</p>
         <p class="status" role="status">
           <span data-in="waiting">Waiting for you</span>
@@ -129,7 +136,7 @@
           <span data-in="rejected"><b>Rejected.</b> The file was not touched</span>
           <span data-in="undone"><b>Undone.</b> The old version is back</span>
         </p>
-        <ol class="diff" aria-label="Proposed lines in shop/src/cart.ts">
+        <ol class="diff" aria-label="Changed lines in shop/src/cart.ts">
           <li>  export function total(items) {</li>
           <li>    let sum = 0</li>
           <li>    for (const item of items) {</li>
@@ -148,10 +155,8 @@
       </div>
 
       <div class="pane file">
-        <h2>Your project, on your computer</h2>
-        <ul class="tree" aria-label="Files in the project">
-          <li>shop<ul><li>src<ul><li class="open">cart.ts</li><li>checkout.ts</li></ul></li><li>package.json</li></ul></li>
-        </ul>
+        <h3><b>3</b> The file on your computer changes</h3>
+        <p class="path">shop/src/cart.ts</p>
         <ol class="lines" aria-label="src/cart.ts now">
           <li>export function total(items) {</li>
           <li>  let sum = 0</li>
@@ -164,176 +169,228 @@
         </ol>
       </div>
     </div>
-    <p class="hint">A small demo with a made-up project. Press Approve and watch the file change.</p>
   </div>
 </section>
 
-<section class="relay" id="limits">
-  <div class="scene">
-    <div class="stop dark">
-      <div class="wrap">
-        <div>
-          <h2>Agent limit reached?</h2>
-          <p>Your coding agent stopped halfway. The files are still on your computer, just as it left them.</p>
-        </div>
-        <div class="mock">
-          <h3>Coding agent</h3>
-          <ul class="log">
-            <li>Read 6 files</li>
-            <li>Changed src/cart.ts</li>
-            <li>Changing src/checkout.ts</li>
-            <li class="halt">Usage limit reached. Try again in 4 hours.</li>
-          </ul>
-          <p class="meter">Usage <span></span></p>
-        </div>
-      </div>
-    </div>
-    <svg class="seal" aria-hidden="true"><use href="#mark"/></svg>
-    <div class="go light">
-      <div class="wrap">
-        <div>
-          <h2>Don’t worry. Carry on in a web chat</h2>
-          <p>Connect a chat you already use to the same project and tell it what is left to do. If your plan there has room, you can keep working with the same models.</p>
-          <div class="logos"><svg aria-hidden="true"><use href="#claude"/></svg><svg aria-hidden="true"><use href="#chatgpt"/></svg><svg aria-hidden="true"><use href="#deepseek"/></svg><svg aria-hidden="true"><use href="#qwen"/></svg><svg aria-hidden="true"><use href="#kimi"/></svg><svg aria-hidden="true"><use href="#grok"/></svg><svg aria-hidden="true"><use href="#mistral"/></svg><svg aria-hidden="true"><use href="#perplexity"/></svg></div>
-        </div>
-        <div class="mock chat">
-          <h3>Web chat</h3>
-          <p class="you">My agent stopped halfway. Finish src/checkout.ts.</p>
-          <ul class="calls">
-            <li>read_file <span>shop/src/checkout.ts</span></li>
-            <li>propose_changes <span>1 file</span></li>
-          </ul>
-          <p>Finished. The change waits in Tab2Local for your approval.</p>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="light after">
-  <div class="wrap">
-    <div class="facts">
-      <div><h3>When you keep the same models</h3><p>Your agent has a plan of its own, as GitHub Copilot does. It does not use up your Claude or ChatGPT plan, so that chat can go on with the same models.</p></div>
-      <div><h3>When you need another chat</h3><p>Claude counts Claude Code and its chat together, and ChatGPT can count Codex and most chat use together. If that shared limit is full, connect a chat from another company.</p></div>
-    </div>
-  </div>
-</section>
-
-<section class="light joined" id="connect">
+<section class="dark" id="limits">
   <div class="wrap">
     <div class="intro">
-      <h2>Three ways to connect</h2>
-      <p>Your chat decides which one you need. You can use all three together, also on the same project.</p>
+      <h2>Agent limit reached? Carry on in a web chat</h2>
+      <p>Your coding agent stopped halfway, but your files are still there. Connect a chat you already use and tell it what is left to do. If your plan there has room, you can keep the same models.</p>
     </div>
-    <fieldset class="ways" aria-label="Way to connect">
-      <label><input type="radio" name="way" data-way="sign" checked><b>Sign in</b><span>For chats with connectors</span><span class="logos"><svg aria-hidden="true"><use href="#claude"/></svg><svg aria-hidden="true"><use href="#chatgpt"/></svg><svg aria-hidden="true"><use href="#grok"/></svg><svg aria-hidden="true"><use href="#mistral"/></svg><svg aria-hidden="true"><use href="#perplexity"/></svg></span></label>
-      <label><input type="radio" name="way" data-way="link"><b>Link and Copy button</b><span>For chats without connectors</span><span class="logos"><svg aria-hidden="true"><use href="#deepseek"/></svg><svg aria-hidden="true"><use href="#qwen"/></svg><svg aria-hidden="true"><use href="#kimi"/></svg><svg aria-hidden="true"><use href="#gemini"/></svg><svg aria-hidden="true"><use href="#copilot"/></svg></span></label>
-      <label><input type="radio" name="way" data-way="app"><b>On your computer</b><span>For Claude Code and Claude Desktop</span><span class="logos"><svg aria-hidden="true"><use href="#claude"/></svg></span></label>
+    <div class="relay">
+      <div class="mock">
+        <h3>Coding agent</h3>
+        <ul class="log">
+          <li>Read 6 files</li>
+          <li>Changed src/cart.ts</li>
+          <li>Changing src/checkout.ts</li>
+          <li class="halt">Usage limit reached. Try again in 4 hours.</li>
+        </ul>
+        <p class="meter">Usage <span></span></p>
+      </div>
+      <div class="mock chat light">
+        <h3>Web chat, with Tab2Local</h3>
+        <p class="you">My agent stopped halfway. Finish src/checkout.ts.</p>
+        <ul class="calls">
+          <li>Opens src/checkout.ts</li>
+          <li>Sends a change</li>
+        </ul>
+        <p>Finished. The change waits in Tab2Local for your approval.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="light" id="connect">
+  <div class="wrap">
+    <div class="intro">
+      <h2>Connect your AI</h2>
+      <p>Not every chat connects in the same way. Choose yours, and you see the steps for it below.</p>
+    </div>
+    <fieldset class="pick" aria-label="Which AI do you use?">
+      <div>
+        <p id="by-connector"><b>Add a connector</b> You add one address to the chat, once. Then it stays connected.</p>
+        <div role="group" aria-labelledby="by-connector">
+          <label><input type="radio" name="chat" value="claude" data-way="sign" checked><svg aria-hidden="true"><use href="#claude"/></svg>Claude</label>
+          <label><input type="radio" name="chat" value="chatgpt" data-way="sign"><svg aria-hidden="true"><use href="#chatgpt"/></svg>ChatGPT</label>
+          <label><input type="radio" name="chat" value="grok" data-way="sign"><svg aria-hidden="true"><use href="#grok"/></svg>Grok</label>
+          <label><input type="radio" name="chat" value="mistral" data-way="sign"><svg aria-hidden="true"><use href="#mistral"/></svg>Mistral</label>
+          <label><input type="radio" name="chat" value="perplexity" data-way="sign"><svg aria-hidden="true"><use href="#perplexity"/></svg>Perplexity</label>
+        </div>
+      </div>
+      <div>
+        <p id="by-text"><b>Paste a text</b> The text has a link in it. The chat opens your files through that link.</p>
+        <div role="group" aria-labelledby="by-text">
+          <label><input type="radio" name="chat" value="deepseek" data-way="link"><svg aria-hidden="true"><use href="#deepseek"/></svg>DeepSeek</label>
+          <label><input type="radio" name="chat" value="qwen" data-way="link"><svg aria-hidden="true"><use href="#qwen"/></svg>Qwen</label>
+          <label><input type="radio" name="chat" value="kimi" data-way="link"><svg aria-hidden="true"><use href="#kimi"/></svg>Kimi</label>
+          <label><input type="radio" name="chat" value="copilot" data-way="link"><svg aria-hidden="true"><use href="#copilot"/></svg>Copilot</label>
+          <label><input type="radio" name="chat" value="zai" data-way="link"><svg aria-hidden="true"><use href="#zai"/></svg>Z.ai</label>
+          <label><input type="radio" name="chat" value="meta" data-way="link"><svg aria-hidden="true"><use href="#meta"/></svg>Meta AI</label>
+          <label><input type="radio" name="chat" value="minimax" data-way="link"><svg aria-hidden="true"><use href="#minimax"/></svg>MiniMax</label>
+          <label><input type="radio" name="chat" value="manus" data-way="link"><svg aria-hidden="true"><use href="#manus"/></svg>Manus</label>
+          <label><input type="radio" name="chat" value="doubao" data-way="link"><svg aria-hidden="true"><use href="#doubao"/></svg>Doubao</label>
+          <label><input type="radio" name="chat" value="poe" data-way="link"><svg aria-hidden="true"><use href="#poe"/></svg>Poe</label>
+          <label><input type="radio" name="chat" value="huggingchat" data-way="link"><svg aria-hidden="true"><use href="#huggingchat"/></svg>HuggingChat</label>
+          <label><input type="radio" name="chat" value="other" data-way="link"><svg aria-hidden="true"><use href="#more"/></svg>Another chat</label>
+        </div>
+      </div>
+      <div>
+        <p id="by-file"><b>Upload a file</b> You download your project as one file and give it to the chat.</p>
+        <div role="group" aria-labelledby="by-file">
+          <label><input type="radio" name="chat" value="gemini" data-way="file"><svg aria-hidden="true"><use href="#gemini"/></svg>Gemini</label>
+          <label><input type="radio" name="chat" value="nolink" data-way="file"><svg aria-hidden="true"><use href="#more"/></svg>A chat that cannot open links</label>
+        </div>
+      </div>
+      <div>
+        <p id="by-app"><b>Use an app</b> For AI apps that are installed on your computer.</p>
+        <div role="group" aria-labelledby="by-app">
+          <label><input type="radio" name="chat" value="code" data-way="app"><svg aria-hidden="true"><use href="#claude"/></svg>Claude Code</label>
+          <label><input type="radio" name="chat" value="desktop" data-way="app"><svg aria-hidden="true"><use href="#claude"/></svg>Claude Desktop</label>
+        </div>
+      </div>
     </fieldset>
 
-    <div class="way sign">
-      <h3>The chat reads your project</h3>
-      <ol class="lane back staged">
-        <li class="local"><b>Your project</b><p>The folder you share, and nothing next to it</p></li>
-        <li class="local gate"><svg aria-hidden="true"><use href="#mark"/></svg><b>Secrets stay closed</b><p>Files such as .env are not opened</p></li>
-        <li class="local"><b>Tab2Local</b><p>Runs on your computer and answers the chat</p></li>
-        <li><b>Your public address</b><p>Encrypted, and on only while Tab2Local runs</p></li>
-        <li><b>Claude</b><p>Signed in once, with a code from your computer</p></li>
-      </ol>
-      <h3>A change comes back</h3>
-      <ol class="lane staged">
-        <li><b>Claude</b><p>Proposes the new version of your files</p></li>
-        <li><b>Your public address</b><p>The same connection, nothing to copy</p></li>
-        <li class="local"><b>Tab2Local</b><p>Shows you every changed line</p></li>
-        <li class="local gate"><svg aria-hidden="true"><use href="#mark"/></svg><b>You approve</b><p>Or reject it and say what to do instead</p></li>
-        <li class="local"><b>Your project</b><p>Only now the files change</p></li>
-      </ol>
-      <div class="note"><p>For Claude, ChatGPT, Grok, Mistral and Perplexity. Your plan there must allow custom connectors. If it does not, use a reading link.</p><p class="legend"><i></i> On your computer</p></div>
+    <div class="chosen">
+      <h3>Steps for <span class="who">your chat</span></h3>
+      <p class="sign">Steps 1 to 5 are only for the first time. After that, you just ask.</p>
+      <p class="link">Steps 1 to 3 are only for the first time. Later, you start with step 4, because a link ends after 4 hours.</p>
+      <p class="file">Steps 1 to 3 are only for the first time. Later, you start with step 4, so that the chat gets your newest files.</p>
+      <p class="app">Steps 1 to 4 are only for the first time. After that, you just ask.</p>
     </div>
+    <h4 class="part">On your computer, once</h4>
+    <ol class="steps">
+      <li class="sign link file">
+        <h5>Install two free programs</h5>
+        <div class="pic"><div class="win"><p class="bar">Your computer</p>
+          <ul class="get"><li><b>Node.js</b> 24 or later <a href="https://nodejs.org/en/download">Download</a></li><li><b>Tailscale</b> and sign in <a href="https://tailscale.com/download">Download</a></li></ul>
+        </div></div>
+        <p>Node.js runs Tab2Local. Tailscale lets your chat reach your computer, and the connection is encrypted.</p>
+      </li>
+      <li class="app">
+        <h5>Install Node.js</h5>
+        <div class="pic"><div class="win"><p class="bar">Your computer</p>
+          <ul class="get"><li><b>Node.js</b> 24 or later <a href="https://nodejs.org/en/download">Download</a></li></ul>
+        </div></div>
+        <p>It is free, and it runs Tab2Local.</p>
+      </li>
+      <li class="sign link file">
+        <h5>Start Tab2Local</h5>
+        <div class="pic"><div class="win"><p class="bar">Command Prompt</p>
+          <div class="code"><pre>npm install -g https://github.com/Djain912/tab2local/releases/latest/download/tab2local.tgz</pre></div>
+          <div class="code"><pre>tab2local start</pre></div>
+        </div></div>
+        <p>On Windows, press Start, type “cmd” and press Enter. On macOS and Linux, open the Terminal. Run these two lines, one after the other. Answer yes when it asks about a public address. Then a page opens in your browser. Leave the window open.</p>
+      </li>
+      <li class="app">
+        <h5>Start Tab2Local</h5>
+        <div class="pic"><div class="win"><p class="bar">Command Prompt</p>
+          <div class="code"><pre>npm install -g https://github.com/Djain912/tab2local/releases/latest/download/tab2local.tgz</pre></div>
+          <div class="code"><pre>tab2local review</pre></div>
+        </div></div>
+        <p>On Windows, press Start, type “cmd” and press Enter. On macOS and Linux, open the Terminal. Run these two lines, one after the other. A page opens in your browser. Leave the window open.</p>
+      </li>
+      <li class="sign link file app">
+        <h5>Choose your project</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg><use href="#mark"/></svg>Tab2Local</p>
+          <div class="in"><p><b>Projects/shop</b></p><p class="opt">Only read</p><p class="opt on">Ask me before each change</p><p class="key">Share this folder</p></div>
+        </div></div>
+        <p>On that page, press “Choose a folder” and go to your project. Choose “Ask me before each change” and press “Share this folder”. Through Tab2Local, your AI cannot open anything outside this folder.</p>
+      </li>
+    </ol>
 
-    <div class="way link">
-      <h3>The chat reads your project</h3>
-      <ol class="lane back staged">
-        <li class="local"><b>Your project</b><p>The one folder you make the link for</p></li>
-        <li class="local gate"><svg aria-hidden="true"><use href="#mark"/></svg><b>You tick what stays closed</b><p>Secrets and packages are ticked from the start</p></li>
-        <li class="local"><b>Tab2Local</b><p>Shows the project as plain pages</p></li>
-        <li><b>Reading link</b><p>A secret address that works for 4 hours</p></li>
-        <li><b>DeepSeek</b><p>Opens the files it needs with its web search</p></li>
-      </ol>
-      <h3>A change comes back</h3>
-      <ol class="lane staged">
-        <li><b>DeepSeek</b><p>Writes the change as a code block</p></li>
-        <li class="local"><b>Copy button</b><p>You press it once in the chat</p></li>
-        <li class="local"><b>Tab2Local</b><p>Notices the change and opens it</p></li>
-        <li class="local gate"><svg aria-hidden="true"><use href="#mark"/></svg><b>You approve</b><p>Or reject it and say what to do instead</p></li>
-        <li class="local"><b>Your project</b><p>Only now the files change</p></li>
-      </ol>
-      <div class="note"><p>For every chat whose web search can open a link, also on a free plan. Gemini cannot, so you upload your project there as one file. Noticing what you copy works on Windows; on other systems you paste the change yourself.</p><p class="legend"><i></i> On your computer</p></div>
-    </div>
+    <h4 class="part">Then, with <span class="who">your chat</span></h4>
+    <ol class="steps then">
+      <li class="sign">
+        <h5>Add the address to your chat</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg class="logo"><use href="#more"/></svg><span class="who">your chat</span></p>
+          <div class="in"><p><b>Add custom connector</b></p><p class="box"><small>Name</small>Tab2Local</p><p class="box"><small>Address</small>https://your-computer.ts.net/mcp</p><p class="key">Add</p></div>
+        </div></div>
+        <p>In Tab2Local, open “AI apps” and copy the address.
+          <span class="at claude">In Claude, open <a href="https://claude.ai/customize/connectors">Connectors</a>, press “Add”, then “Add custom connector”, and paste it there.</span>
+          <span class="at chatgpt">In ChatGPT, open <a href="https://chatgpt.com/plugins">Plugins</a>, press the plus button, then “Add custom MCP server”, and paste it there. Choose OAuth, then “Create as a plugin”, and install it.</span>
+          <span class="at grok">In Grok, open <a href="https://grok.com/connectors">Connectors</a>, press “New Connector”, then “Custom”, and paste it there.</span>
+          <span class="at mistral">In Mistral, open the Connectors page, press “Add Connector”, then the tab “Custom MCP Connector”, and paste it there.</span>
+          <span class="at perplexity">In Perplexity, open <a href="https://www.perplexity.ai/computer/plugins">Plugins</a>, press “Add custom”, then “Add MCP connector” and “Remote”, and paste it there.</span>
+        </p>
+      </li>
+      <li class="sign">
+        <h5>Type the pairing code</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg><use href="#mark"/></svg>Tab2Local</p>
+          <div class="in"><p><b>Connect <span class="who">your chat</span> to Tab2Local?</b></p><p class="box big"><small>Pairing code</small>7KQM-4XRD</p><p class="key">Connect</p></div>
+        </div></div>
+        <p>Your chat opens this page. Press “New pairing code” under “AI apps” and type the code here. So only you can connect a chat.</p>
+      </li>
+      <li class="link">
+        <h5>Make a link</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg><use href="#mark"/></svg>Tab2Local</p>
+          <div class="in"><p class="tabs"><span>Changes</span><b>Reading link</b><span>Settings</span></p><p class="key">Make a link</p><p class="text">Use your web tool to open this public page, which needs no sign-in: https://your-computer.ts.net/read/…</p></div>
+        </div></div>
+        <p>In Tab2Local, open your project, choose “Reading link” and press “Make a link”. You get a finished text for your chat. Copy it.</p>
+      </li>
+      <li class="link">
+        <h5>Paste the text into your chat</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg class="logo"><use href="#more"/></svg><span class="who">your chat</span></p>
+          <div class="in"><div class="write"><p class="text">Use your web tool to open this public page, which needs no sign-in: https://your-computer.ts.net/read/…</p><p>The cart total is wrong. Find the bug and fix it.</p><p class="send"><b class="on">Search</b><i>↑</i></p></div></div>
+        </div></div>
+        <p>Turn on web search in the chat. Paste the text, write your question under it and send it. The chat then opens the files it needs.</p>
+      </li>
+      <li class="file">
+        <h5>Download your project as one file</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg><use href="#mark"/></svg>Tab2Local</p>
+          <div class="in"><p><b>Your project as one file</b></p><p>12 files, about 4,100 tokens</p><p class="key">Download</p></div>
+        </div></div>
+        <p>In Tab2Local, open your project, choose “Reading link” and press “Make a link”. There, choose “Give it your project as one file” and press “Download”.</p>
+      </li>
+      <li class="file">
+        <h5>Upload it to your chat</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg class="logo"><use href="#more"/></svg><span class="who">your chat</span></p>
+          <div class="in"><div class="write"><p class="chip"><svg><use href="#file"/></svg>shop-2027-01-01-1030.txt</p><p class="text">The attached text file holds my project shop…</p><p>The cart total is wrong. Find the bug and fix it.</p><p class="send"><i>↑</i></p></div></div>
+        </div></div>
+        <p>Upload the file in the chat. Copy the text from the same page of Tab2Local and paste it there too. Write your question under it and send it.</p>
+      </li>
+      <li class="link file">
+        <h5>Press Copy on the answer</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg class="logo"><use href="#more"/></svg><span class="who">your chat</span></p>
+          <div class="in"><p>I found the bug. Here is the change:</p><div class="block"><p><span>text</span><b class="key">Copy</b></p><pre>TITLE Count the quantity
+FILE shop/src/cart.ts</pre></div></div>
+        </div></div>
+        <p>The chat answers with a code block. Press its Copy button. Tab2Local notices that and opens the change, and you approve or reject it. On macOS and Linux, you paste the change into Tab2Local yourself.</p>
+      </li>
+      <li class="app">
+        <h5>Connect the app</h5>
+        <div class="pic"><div class="win"><p class="bar">Command Prompt</p>
+          <div class="code"><pre>tab2local connect</pre></div>
+        </div></div>
+        <p>Open a second window for this. It shows the command for Claude Code and the settings for Claude Desktop.</p>
+      </li>
+      <li class="sign app">
+        <h5>Ask for something</h5>
+        <div class="pic" aria-hidden="true"><div class="win"><p class="bar"><svg class="logo"><use href="#more"/></svg><span class="who">your chat</span></p>
+          <div class="in"><p class="you">Use Tab2Local. The cart total in my shop project is wrong. Find the bug and fix it.</p><p>Fixed. The change waits in Tab2Local.</p></div>
+        </div></div>
+        <p>Write as in any chat, and name your project. The change then shows up in Tab2Local, and you approve or reject it.</p>
+      </li>
+    </ol>
 
-    <div class="way app">
-      <h3>The app reads your project</h3>
-      <ol class="lane back staged">
-        <li class="local"><b>Your project</b><p>The folder you share, and nothing next to it</p></li>
-        <li class="local gate"><svg aria-hidden="true"><use href="#mark"/></svg><b>Secrets stay closed</b><p>Files such as .env are not opened</p></li>
-        <li class="local"><b>Tab2Local</b><p>Started by the app itself</p></li>
-        <li class="local"><b>Claude Code</b><p>Needs no public address and no pairing code</p></li>
-      </ol>
-      <h3>A change comes back</h3>
-      <ol class="lane staged">
-        <li class="local"><b>Claude Code</b><p>Proposes the new version of your files</p></li>
-        <li class="local"><b>Tab2Local</b><p>Shows you every changed line</p></li>
-        <li class="local gate"><svg aria-hidden="true"><use href="#mark"/></svg><b>You approve</b><p>Or reject it and say what to do instead</p></li>
-        <li class="local"><b>Your project</b><p>Only now the files change</p></li>
-      </ol>
-      <div class="note"><p>Tab2Local does not limit the file tools that such an app already has.</p><p class="legend"><i></i> On your computer</p></div>
+    <div class="tip">
+      <p class="sign">Your plan at that website must allow custom connectors. If it does not, choose “Another chat” above and paste a text instead.</p>
+      <p class="link">Treat the link like a password, because whoever has it can read this project. It ends after 4 hours, or when you stop it. If your chat cannot open it, upload a file instead.</p>
+      <p class="file">The file is a copy, so after a change you download a new one and upload it to the same chat. A chat takes in only so much at once. Tab2Local shows how large your file is, and you can leave out folders that the chat does not need.</p>
+      <p class="app">You need neither Tailscale nor a public address for this. Tab2Local does not limit the file tools that such an app already has.</p>
+      <p class="app">Start Tab2Local again each time you want to use it, with <code>tab2local review</code>.</p>
+      <p class="sign link file">Start Tab2Local again each time you want to use it, with <code>tab2local start</code>. Or let it start with Windows: <code>tab2local autostart on</code>.</p>
+      <p>Something does not work? Run <code>tab2local doctor</code>, or look in the <a href="https://github.com/Djain912/tab2local/blob/main/docs/GUIDE.md#if-something-does-not-work">guide</a>.</p>
     </div>
   </div>
 </section>
 
-<section class="dark" id="reading">
+<section class="dark" id="changes">
   <div class="wrap">
     <div class="intro">
-      <h2>It reads your whole project</h2>
-      <p>A large project does not fit into one answer. So the chat gets a map first, and then opens the files it needs.</p>
-    </div>
-    <div class="pair">
-      <figure>
-        <div class="code"><pre tabindex="0" role="region" aria-label="Project map of a sample project">shop-website/
-  .gitignore 18 B
-  README.md 22 B
-  package.json 49 B
-shop-website/dist/ not opened: .gitignore leaves it out
-shop-website/src/
-  cart.js 13 lines: total, countItems
-  checkout.js 9 lines: checkout, receipt
-  prices.js 5 lines: PRICES, priceOf
-shop-website/test/
-  cart.test.js 4 lines</pre></div>
-        <figcaption><h3>The map shows every file</h3><p>For JavaScript, TypeScript and Python, it also names the functions and classes in them.</p></figcaption>
-      </figure>
-      <figure>
-        <picture>
-          <source media="(max-width: 40rem)" srcset="closed-phone.webp" width="764" height="1688">
-          <img src="closed.webp" width="1216" height="1416" loading="lazy" alt="A list of files with a box for each one. The folders dist and node_modules, the file .env and the file checkout.js are ticked and stay closed.">
-        </picture>
-        <figcaption><h3>You choose what a reading link opens</h3><p>Tick a file or a folder, and the link does not open it.</p></figcaption>
-      </figure>
-      <ul class="points">
-        <li><h3>It searches</h3><p>For files by name, and for lines by their text.</p></li>
-        <li><h3>Several files at once</h3><p>One request can open all the files that belong together.</p></li>
-        <li><h3>Always the newest version</h3><p>Whoever changed a file, the next read shows it as it is now.</p></li>
-        <li><h3>You see what was opened</h3><p>A reading link lists the files that the chat really opened.</p></li>
-      </ul>
-    </div>
-  </div>
-</section>
-
-<section class="light" id="changes">
-  <div class="wrap follow">
-    <div class="stay">
-      <h2>You decide on every change</h2>
-      <p>All changes arrive on a review page. It runs on your computer and is never on the internet.</p>
+      <h2>You see every change first</h2>
+      <p>Tab2Local is a page in your browser. It runs on your computer and is never on the internet.</p>
     </div>
     <div class="shots">
       <figure>
@@ -341,236 +398,152 @@ shop-website/test/
           <source media="(max-width: 40rem)" srcset="review-phone.webp" width="780" height="1216">
           <img src="review.webp" width="1568" height="984" loading="lazy" alt="A change by Claude: one line of cart.js is removed and one added. Below it are the buttons Approve and Reject, and a field for a message to the chat.">
         </picture>
-        <figcaption><h3>Read every changed line</h3><p>Approving writes exactly these lines. If the file changed in the meantime, nothing is written.</p></figcaption>
+        <figcaption><h3>Read it, then decide</h3><p>The red line goes, the green line comes. Approve writes exactly what you see.</p></figcaption>
       </figure>
       <figure>
         <picture>
           <source media="(max-width: 40rem)" srcset="dashboard-phone.webp" width="780" height="1560">
           <img src="dashboard.webp" width="2080" height="1200" loading="lazy" alt="The start page: three changes wait, in the projects shop-website and mobile-app. They come from Claude, DeepSeek and ChatGPT.">
         </picture>
-        <figcaption><h3>Keep projects and AIs apart</h3><p>Each project has its own list, and each change shows which AI made it.</p></figcaption>
-      </figure>
-      <figure>
-        <picture>
-          <source media="(max-width: 40rem)" srcset="history-phone.webp" width="764" height="1044">
-          <img src="history.webp" width="1496" height="764" loading="lazy" alt="The history of a project: three applied changes by Claude with a link to undo them together, and a rejected change by DeepSeek with the message to it.">
-        </picture>
-        <figcaption><h3>Reject with a message, or undo</h3><p>Tell the chat what to do instead. Undo brings back the old version of one change, or of the last few by one AI.</p></figcaption>
-      </figure>
-      <figure>
-        <picture>
-          <source media="(max-width: 40rem)" srcset="tests-phone.webp" width="764" height="448">
-          <img src="tests.webp" width="1416" height="456" loading="lazy" alt="Test results the chats can read: npm test, failed with exit code 1.">
-        </picture>
-        <figcaption><h3>Let the chat see your test results</h3><p>Start them with <code>tab2local run npm test</code>. Connected chats can read what it printed, but never start a command.</p></figcaption>
-      </figure>
-      <figure>
-        <picture>
-          <source media="(max-width: 40rem)" srcset="settings-phone.webp" width="764" height="1016">
-          <img src="settings.webp" width="1416" height="832" loading="lazy" alt="The settings of a project: only read, ask me before each change, or apply changes automatically.">
-        </picture>
-        <figcaption><h3>Or let it work without you</h3><p>Automatic approval is off until you turn it on for a folder. Every change stays in the history, and you can undo it.</p></figcaption>
+        <figcaption><h3>All your projects in one place</h3><p>Each change shows which AI made it. You can use several at the same time.</p></figcaption>
       </figure>
     </div>
+    <ul class="points">
+      <li><h3>Undo</h3><p>One click brings the old version back.</p></li>
+      <li><h3>Reject with a message</h3><p>Write what the AI should do instead.</p></li>
+      <li><h3>Automatic, if you want</h3><p>You can let a folder change without being asked each time. This is off until you turn it on.</p></li>
+    </ul>
   </div>
 </section>
 
-<section class="dark" id="safety">
+<section class="light" id="safety">
   <div class="wrap">
-    <h2>What it can and cannot do</h2>
+    <h2>What the AI can and cannot do</h2>
     <div class="access">
       <div>
-        <h3>A connected chat can use ten tools</h3>
-        <ul class="tools">
-          <li>See which folders you share <code>list_folders</code></li>
-          <li>Get a map of the whole project <code>project_map</code></li>
-          <li>Look inside a folder <code>list_directory</code></li>
-          <li>Search file names and text <code>search_files</code></li>
-          <li>Read a file <code>read_file</code></li>
-          <li>Read several files at once <code>read_files</code></li>
-          <li>Read the output of a command you ran for it <code>read_command_output</code></li>
-          <li>Propose a change, if you allow it <code>propose_changes</code></li>
-          <li>Ask what became of its change <code>get_change</code></li>
-          <li>Withdraw a change that waits <code>discard_change</code></li>
+        <h3>It can</h3>
+        <ul>
+          <li>Read and search the files in the folder you share</li>
+          <li>Suggest changes to them, if you allow it</li>
+          <li>Read the result of a test that you ran for it</li>
         </ul>
       </div>
       <div>
         <h3>It cannot</h3>
         <ul class="no">
-          <li>Delete files or run commands</li>
-          <li>Make network requests from your computer</li>
-          <li>Approve its own change, share a folder, or turn on automatic approval</li>
-          <li>Leave a shared folder, not even through a link</li>
-          <li>Open files that look like keys or passwords, such as .env</li>
+          <li>Approve its own changes</li>
+          <li>Delete files or run programs</li>
+          <li>Open anything outside the folder you share</li>
+          <li>Open files that look like passwords or keys, such as .env</li>
+        </ul>
+      </div>
+      <div>
+        <h3>You should know</h3>
+        <ul class="dot">
+          <li>What the AI reads goes to the company behind it, like everything you type into its chat. Share only the folder it needs.</li>
+          <li>Read a change before you approve it. AI makes mistakes.</li>
+          <li>A password inside an ordinary text file is not recognized.</li>
+          <li>“Pause all AI” stops every AI at once.</li>
         </ul>
       </div>
     </div>
-    <div class="facts">
-      <div><h3>A code for every connection</h3><p>A chat website connects only with a pairing code from your computer. A code works once, for two minutes.</p></div>
-      <div><h3>A reading link is a secret</h3><p>Whoever has it can read that project without signing in, so treat it like a password. It cannot change anything and ends after 4 hours, or when you stop it.</p></div>
-      <div><h3>Some changes always wait for you</h3><p>Even with automatic approval: hidden characters, anything that looks like a key, and known files that make other tools run code.</p></div>
-      <div><h3>One button stops every AI</h3><p>“Pause all AI” works at once and disconnects nobody. Until you press Resume, no chat can read or propose.</p></div>
-      <div><h3>What it does not protect you from</h3>
-      <ul>
-        <li>Everything the AI reads is sent to its provider. Share narrow folders.</li>
-        <li>If you approve without reading, or turn on automatic approval, nobody checks the change first.</li>
-        <li>A password inside an ordinary text file is not recognized as a secret.</li>
-      </ul></div>
+  </div>
+</section>
+
+<section class="dark" id="questions" itemscope itemtype="https://schema.org/FAQPage">
+  <div class="wrap split">
+    <h2>Questions</h2>
+    <div>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">What does it cost?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Nothing. Tab2Local is free and open source under the Apache 2.0 license. The code is on <a href="https://github.com/Djain912/tab2local">GitHub</a>.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Which chats work?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Claude, ChatGPT, Grok, Mistral and Perplexity take a connector. Any other chat that can open links gets a text with a link. Chats that cannot, such as Gemini, get your project as one file. So far Claude, DeepSeek, Qwen and Gemini were tried in real chats. The others were not tried yet.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Can I use a free chat?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Yes. This was tried in the free web chats of DeepSeek and Qwen. Claude allows <a href="https://claude.com/docs/connectors/custom/add-unlisted">one custom connector</a> on its free plan.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Do I have to be a programmer?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">No, but you run two commands at the start, and you should be able to tell whether a change is right. Tab2Local works with text files: code, web pages, notes and settings. It cannot edit Word documents, PDFs or pictures.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">My coding agent hit its limit. Can I keep the same models?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Often, yes. An agent such as GitHub Copilot has a plan of its own and does not use up your Claude or ChatGPT plan. But Claude counts Claude Code and its chat together, and ChatGPT can count Codex and most chat use together. If that shared limit is full, connect a chat from another company.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Do my files go to a Tab2Local server?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">There is none. Tab2Local runs on your computer. What the AI reads goes to the company behind that AI, as with anything you type into its chat.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Why do I need Tailscale?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">A chat website reaches your computer over the internet, and Tailscale gives your computer an address for that. You install it and sign in once, and Tab2Local sets up the rest. Requests stay encrypted until they arrive on your computer. Personal use of Tailscale is free.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Does my computer have to be on?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Yes. A chat can reach your files only while Tab2Local runs. When you stop it, the address is off too.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Does the chat notice when my files change?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Not by itself. A chat with a connector or a link sees the newest version when it opens a file again, and Tab2Local has a text that asks it to do so. For a chat that got a file, you download a new one.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Which systems does it run on?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">It is used on Windows 11 with Node.js 24. The automatic tests also pass on macOS and Linux, but nobody has used it there yet.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Has anyone checked the security?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Five reviews by separate AI agents attacked the running program. The problems they found were fixed, except three that are documented as known limits. The newest parts were not attacked yet: sharing folders on the page, choosing what stays closed, and the project as one file. No person outside the project has reviewed it yet.</p></div></details>
+      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">What is MCP?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">The Model Context Protocol is an open standard that lets an AI chat use tools outside the chat. Tab2Local is such a server: it gives your web chat the tools to search and read your project and to propose changes to it.</p></div></details>
     </div>
   </div>
 </section>
 
 <section class="light" id="features">
-  <div class="wrap">
-    <h2>Everything it does</h2>
-    <div class="all">
-      <h3>Reading</h3>
-      <dl>
-        <div><dt>Project map</dt><dd>Every file, with the names of the functions in it</dd></div>
-        <div><dt>Search</dt><dd>Files by name, and lines by their text</dd></div>
-        <div><dt>Several files at once</dt><dd>In one request, or only a part of a long one</dd></div>
-        <div><dt>Reading link</dt><dd>One project for 4 hours, for chats without connectors</dd></div>
-        <div><dt>Closed files</dt><dd>You tick what a reading link does not open</dd></div>
-        <div><dt>What was opened</dt><dd>The files a chat really opened through the link</dd></div>
-        <div><dt>Update text</dt><dd>It makes a chat read your files again after a change</dd></div>
-        <div><dt>Test results</dt><dd>What a command printed that you started yourself</dd></div>
-        <div><dt>Secrets</dt><dd>Files that look like keys or passwords stay closed</dd></div>
-      </dl>
-      <h3>Changing</h3>
-      <dl>
-        <div><dt>Review</dt><dd>Every changed line, before anything is written</dd></div>
-        <div><dt>Copied changes</dt><dd>Press Copy in the chat and the change opens, on Windows</dd></div>
-        <div><dt>Pasted changes</dt><dd>The same by hand, on every system</dd></div>
-        <div><dt>Several files in one change</dt><dd>If one cannot be written, the others are put back</dd></div>
-        <div><dt>Conflicts</dt><dd>If a file changed after the chat read it, nothing is written</dd></div>
-        <div><dt>Undo</dt><dd>One change, or the last few by one AI</dd></div>
-        <div><dt>Reject with a message</dt><dd>The chat reads it, or you get a text to paste</dd></div>
-        <div><dt>Automatic approval</dt><dd>For one folder, and only if you turn it on</dd></div>
-        <div><dt>Warnings</dt><dd>For files that can run code, hidden characters and odd names</dd></div>
-      </dl>
-      <h3>Review page</h3>
-      <dl>
-        <div><dt>Projects</dt><dd>Each with its own changes, reading link and settings</dd></div>
-        <div><dt>Names of the AIs</dt><dd>Each change shows which AI made it</dd></div>
-        <div><dt>History</dt><dd>What was applied, rejected and undone</dd></div>
-        <div><dt>Share a folder</dt><dd>Pick it on the page, or type one command</dd></div>
-        <div><dt>AI apps</dt><dd>Connected chats, pairing codes, and how to disconnect</dd></div>
-        <div><dt>Pause all AI</dt><dd>One button, without disconnecting anyone</dd></div>
-        <div><dt>Light and dark mode</dt><dd>Like your system, or as you choose</dd></div>
-        <div><dt>Private</dt><dd>On your computer, never on the internet</dd></div>
-        <div><dt>Approve from your phone</dt><dd>With a PIN. Not tried on a real phone yet</dd></div>
-      </dl>
-      <h3>Running</h3>
-      <dl>
-        <div><dt>Public address</dt><dd>Set up with Tailscale, and on only while Tab2Local runs</dd></div>
-        <div><dt>In the background</dt><dd><code>tab2local start --background</code></dd></div>
-        <div><dt>Start with Windows</dt><dd><code>tab2local autostart on</code></dd></div>
-        <div><dt>Find a problem</dt><dd><code>tab2local doctor</code> checks every part</dd></div>
-        <div><dt>Stop</dt><dd><code>tab2local stop</code> also turns the address off</dd></div>
-        <div><dt>End all access</dt><dd><code>tab2local revoke --all</code></dd></div>
-        <div><dt>Log</dt><dd>Each action with its time, never what is in a file</dd></div>
-        <div><dt>Kept on your computer</dt><dd>The history and the settings, in one folder</dd></div>
-        <div><dt>Your own server</dt><dd>Instead of Tailscale. Not tried on a real server yet</dd></div>
-      </dl>
-    </div>
-  </div>
-</section>
-
-<section class="dark" id="setup">
-  <div class="wrap">
-    <h2>Set it up</h2>
-    <p class="ask" id="ask">Which chat do you use?</p>
-    <fieldset class="pick" aria-labelledby="ask">
-      <label><input type="radio" name="chat" data-way="sign" checked><svg aria-hidden="true"><use href="#claude"/></svg><b>Claude</b></label>
-      <label><input type="radio" name="chat" data-way="sign"><svg aria-hidden="true"><use href="#chatgpt"/></svg><b>ChatGPT</b></label>
-      <label><input type="radio" name="chat" data-way="file"><svg aria-hidden="true"><use href="#gemini"/></svg><b>Gemini</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#deepseek"/></svg><b>DeepSeek</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#qwen"/></svg><b>Qwen</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#kimi"/></svg><b>Kimi</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#copilot"/></svg><b>Copilot</b></label>
-      <label><input type="radio" name="chat" data-way="sign"><svg aria-hidden="true"><use href="#grok"/></svg><b>Grok</b></label>
-      <label><input type="radio" name="chat" data-way="sign"><svg aria-hidden="true"><use href="#mistral"/></svg><b>Mistral</b></label>
-      <label><input type="radio" name="chat" data-way="sign"><svg aria-hidden="true"><use href="#perplexity"/></svg><b>Perplexity</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#meta"/></svg><b>Meta AI</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#zai"/></svg><b>Z.ai</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#minimax"/></svg><b>MiniMax</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#manus"/></svg><b>Manus</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#doubao"/></svg><b>Doubao</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#poe"/></svg><b>Poe</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#huggingchat"/></svg><b>HuggingChat</b></label>
-      <label><input type="radio" name="chat" data-way="app"><svg aria-hidden="true"><use href="#claude"/></svg><b>Claude Code</b></label>
-      <label><input type="radio" name="chat" data-way="app"><svg aria-hidden="true"><use href="#claude"/></svg><b>Claude Desktop</b></label>
-      <label><input type="radio" name="chat" data-way="link"><svg aria-hidden="true"><use href="#more"/></svg><b>Another chat</b></label>
-    </fieldset>
-    <ol class="setup">
-      <li>
-        <h3>Install</h3>
-        <p>You need <a href="https://nodejs.org">Node.js</a> 24 or later. The same command updates Tab2Local later.</p>
-        <div class="code"><pre>npm install -g https://github.com/Djain912/tab2local/releases/latest/download/tab2local.tgz</pre></div>
-      </li>
-      <li>
-        <h3>Share your project</h3>
-        <p>Leave out <code>--propose</code> if the AI should only read. You can also pick the folder on the review page.</p>
-        <div class="code"><pre>tab2local share "C:\Users\me\Projects\shop" <span>--propose</span></pre></div>
-      </li>
-      <li class="sign link file">
-        <h3>Start it</h3>
-        <p>Install <a href="https://tailscale.com/download">Tailscale</a> and sign in first. Tab2Local then asks you once and gives your computer a public address. It also opens the review page.</p>
-        <div class="code"><pre>tab2local start</pre></div>
-      </li>
-      <li class="sign">
-        <h3>Connect the chat</h3>
-        <p>Add the address from the terminal as a custom connector in your chat. When it asks for a pairing code, make one with this command or under “AI apps” on the review page.</p>
-        <div class="code"><pre>tab2local pair</pre></div>
-      </li>
-      <li class="link">
-        <h3>Send the link to the chat</h3>
-        <p>On the review page, open your project, choose “Reading link” and press “Make a link”. Copy the text from there into the chat, turn on its web search, and write your question under it.</p>
-        <div class="code"><pre>The cart total is wrong. Find the bug and fix it.</pre></div>
-      </li>
-      <li class="file">
-        <h3>Give your project to the chat</h3>
-        <p>Gemini cannot open links to your computer. On the review page, open your project, choose “Reading link” and press “Make a link”. There, download your project as one file. Upload it to Gemini, paste the text from the page, and write your question under it.</p>
-        <div class="code"><pre>The cart total is wrong. Find the bug and fix it.</pre></div>
-      </li>
-      <li class="link file">
-        <h3>Press Copy</h3>
-        <p>When the chat answers with a change, press Copy on its code block. Tab2Local opens the change, and you approve or reject it.</p>
-      </li>
-      <li class="sign">
-        <h3>Ask for something</h3>
-        <p>The change opens on the review page, where you approve or reject it.</p>
-        <div class="code"><pre>The cart total in my shop project is wrong. Find the bug and fix it.</pre></div>
-      </li>
-      <li class="app">
-        <h3>Connect the app</h3>
-        <p>This prints the command for Claude Code and the settings for Claude Desktop.</p>
-        <div class="code"><pre>tab2local connect</pre></div>
-      </li>
-      <li class="app">
-        <h3>Open the review page</h3>
-        <p>Leave it running. The changes of the app arrive there.</p>
-        <div class="code"><pre>tab2local review</pre></div>
-      </li>
-    </ol>
-  </div>
-</section>
-
-<section class="light" id="questions" itemscope itemtype="https://schema.org/FAQPage">
-  <div class="wrap split faq">
-    <h2>Questions</h2>
+  <div class="wrap split">
     <div>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">What does it cost?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Nothing. Tab2Local is free and open source under the Apache 2.0 license. The code is on <a href="https://github.com/Djain912/tab2local">GitHub</a>.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Which chats work?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Claude, ChatGPT, Grok, Mistral and Perplexity can sign in. Any other chat gets a reading link, and for that its web search must be able to open links. Gemini refused the link, so you upload your project there as one file. So far Claude, DeepSeek, Qwen and Gemini were tried in real chats. The others were not tried yet.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Can I use a free chat?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Yes, with a reading link. This was tried in the free web chats of DeepSeek and Qwen. To sign in instead, your plan must allow custom connectors.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">What is MCP?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">The Model Context Protocol is an open standard that lets an AI chat use tools outside the chat. Tab2Local is such a server: it gives your web chat the tools to search and read your project and to propose changes to it.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Do my files go to a Tab2Local server?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">There is none. Tab2Local runs on your computer. What the AI reads goes to the company behind that AI, as with anything you type into its chat.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Does the chat notice when my files change?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Not by itself, but each read shows the newest version. For a reading link, the review page has a text to send. The chat then opens your files again.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">What if I edit a file while a change waits?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">The change becomes a conflict and nothing is written. Ask the AI to read the file again and propose a new one.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Does my computer have to be on?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Yes. A chat can reach your files only while Tab2Local runs, and the public address turns off with it.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Do I need Tailscale?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Only for chat websites, because they reach your computer over the internet. You install it and sign in once, and Tab2Local sets up the rest. Requests stay encrypted until they arrive on your computer. Personal use of Tailscale is free.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Which systems does it run on?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">It is used on Windows 11 with Node.js 24. The automatic tests also pass on macOS and Linux, but nobody has used it there yet.</p></div></details>
-      <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><summary itemprop="name">Has anyone checked the security?</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">Five reviews by separate AI agents attacked the running program. The problems they found were fixed, except three that are documented as known limits. Sharing folders on the review page and choosing what a reading link keeps closed have not been attacked yet. No person outside the project has reviewed it yet.</p></div></details>
+      <h2>All features</h2>
+      <p>For those who want the details. You do not need to know them to start.</p>
+    </div>
+    <div>
+      <details><summary>Reading your project</summary>
+        <dl>
+          <div><dt>Project map</dt><dd>Every file, with the names of the functions in it</dd></div>
+          <div><dt>Search</dt><dd>Files by name, and lines by their text</dd></div>
+          <div><dt>Several files at once</dt><dd>In one request, or only a part of a long one</dd></div>
+          <div><dt>Reading link</dt><dd>One project for 4 hours, for chats without connectors</dd></div>
+          <div><dt>Project as one file</dt><dd>For chats that cannot open a link, such as Gemini</dd></div>
+          <div><dt>Closed files</dt><dd>You tick what a link or a file leaves out</dd></div>
+          <div><dt>What was opened</dt><dd>The files a chat really opened through the link</dd></div>
+          <div><dt>Update text</dt><dd>It makes a chat read your files again after a change</dd></div>
+          <div><dt>Test results</dt><dd>What a command printed that you started yourself</dd></div>
+          <div><dt>Secrets</dt><dd>Files that look like keys or passwords stay closed</dd></div>
+        </dl>
+      </details>
+      <details><summary>Changing files</summary>
+        <dl>
+          <div><dt>Review</dt><dd>Every changed line, before anything is written</dd></div>
+          <div><dt>Copied changes</dt><dd>Press Copy in the chat and the change opens, on Windows</dd></div>
+          <div><dt>Pasted changes</dt><dd>The same by hand, on every system</dd></div>
+          <div><dt>Several files in one change</dt><dd>If one cannot be written, the others are put back</dd></div>
+          <div><dt>Conflicts</dt><dd>If a file changed after the chat read it, nothing is written</dd></div>
+          <div><dt>Undo</dt><dd>One change, or the last few by one AI</dd></div>
+          <div><dt>Reject with a message</dt><dd>The chat reads it, or you get a text to paste</dd></div>
+          <div><dt>Automatic approval</dt><dd>For one folder, and only if you turn it on</dd></div>
+          <div><dt>Warnings</dt><dd>For files that can run code, hidden characters and odd names</dd></div>
+        </dl>
+      </details>
+      <details><summary>The page of Tab2Local</summary>
+        <dl>
+          <div><dt>Projects</dt><dd>Each with its own changes, reading link and settings</dd></div>
+          <div><dt>Names of the AIs</dt><dd>Each change shows which AI made it</dd></div>
+          <div><dt>History</dt><dd>What was applied, rejected and undone</dd></div>
+          <div><dt>Share a folder</dt><dd>Pick it on the page, or type one command</dd></div>
+          <div><dt>AI apps</dt><dd>Connected chats, pairing codes, and how to disconnect</dd></div>
+          <div><dt>Pause all AI</dt><dd>One button, without disconnecting anyone</dd></div>
+          <div><dt>Light and dark mode</dt><dd>Like your system, or as you choose</dd></div>
+          <div><dt>Private</dt><dd>On your computer, never on the internet</dd></div>
+          <div><dt>Approve from your phone</dt><dd>With a PIN. Not tried on a real phone yet</dd></div>
+        </dl>
+      </details>
+      <details><summary>Starting, stopping and finding problems</summary>
+        <dl>
+          <div><dt>Public address</dt><dd>Set up with Tailscale, and on only while Tab2Local runs</dd></div>
+          <div><dt>In the background</dt><dd><code>tab2local start --background</code></dd></div>
+          <div><dt>Start with Windows</dt><dd><code>tab2local autostart on</code></dd></div>
+          <div><dt>Find a problem</dt><dd><code>tab2local doctor</code> checks every part</dd></div>
+          <div><dt>Stop</dt><dd><code>tab2local stop</code> also turns the address off</dd></div>
+          <div><dt>End all access</dt><dd><code>tab2local revoke --all</code></dd></div>
+          <div><dt>Log</dt><dd>Each action with its time, never what is in a file</dd></div>
+          <div><dt>Kept on your computer</dt><dd>The history and the settings, in one folder</dd></div>
+          <div><dt>Your own server</dt><dd>Instead of Tailscale. Not tried on a real server yet</dd></div>
+        </dl>
+      </details>
+      <details><summary>The ten MCP tools</summary>
+        <dl>
+          <div><dt><code>list_folders</code></dt><dd>See which folders you share</dd></div>
+          <div><dt><code>project_map</code></dt><dd>Get a map of the whole project</dd></div>
+          <div><dt><code>list_directory</code></dt><dd>Look inside a folder</dd></div>
+          <div><dt><code>search_files</code></dt><dd>Search file names and text</dd></div>
+          <div><dt><code>read_file</code></dt><dd>Read a file</dd></div>
+          <div><dt><code>read_files</code></dt><dd>Read several files at once</dd></div>
+          <div><dt><code>read_command_output</code></dt><dd>Read the output of a command you ran for it</dd></div>
+          <div><dt><code>propose_changes</code></dt><dd>Propose a change, if you allow it</dd></div>
+          <div><dt><code>get_change</code></dt><dd>Ask what became of its change</dd></div>
+          <div><dt><code>discard_change</code></dt><dd>Withdraw a change that waits</dd></div>
+        </dl>
+      </details>
     </div>
   </div>
 </section>
@@ -597,31 +570,36 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const lines = { diff: '.diff .add', file: '.lines .new' };
 const moves = { applied: ['diff', 'file'], undone: ['file', 'diff'] };
 
-// The demo and the routes start when they are on screen.
-const seen = new IntersectionObserver((entries) => {
-  for (const { isIntersecting, target } of entries) if (isIntersecting) target.classList.add('play');
-}, { threshold: 0.3 });
-for (const part of document.querySelectorAll('.staged')) seen.observe(part);
-
 demo.addEventListener('click', ({ target }) => {
   const { go } = target.dataset;
   if (!go) return;
   const [from, to] = moves[go] ?? [];
-  const starts = from && [...demo.querySelectorAll(lines[from])].map((line) => line.getBoundingClientRect());
+  const start = from && demo.querySelector(lines[from]).getBoundingClientRect();
   demo.dataset.state = go;
-  // The approved lines fly into the file, and back again on Undo.
-  if (to && !calm.matches) demo.querySelectorAll(lines[to]).forEach((line, i) => {
+  // The approved line flies into the file, and back again on Undo.
+  if (to && !calm.matches) {
+    const line = demo.querySelector(lines[to]);
     const end = line.getBoundingClientRect();
-    const start = `translate(${starts[i].left - end.left}px, ${starts[i].top - end.top}px)`;
-    line.animate({ transform: [start, 'none'] }, { duration: 700, delay: i * 100, fill: 'backwards', easing: 'cubic-bezier(.3,.9,.3,1)' });
-  });
+    line.animate({ transform: [`translate(${start.left - end.left}px, ${start.top - end.top}px)`, 'none'] }, { duration: 700, easing: 'cubic-bezier(.3,.9,.3,1)' });
+  }
   // The pressed button is gone now, so keyboard users continue on the next one.
   [...demo.querySelectorAll('button')].find((button) => button.offsetParent)?.focus();
 });
 
+// The steps carry the name and the logo of the chosen chat.
+const picks = document.querySelector('.pick');
+const name = () => {
+  const { value, parentElement: label } = picks.querySelector(':checked');
+  const who = value === 'other' || value === 'nolink' ? 'your chat' : label.textContent;
+  for (const part of document.querySelectorAll('.who')) part.textContent = who;
+  for (const logo of document.querySelectorAll('.logo use')) logo.setAttribute('href', label.querySelector('use').getAttribute('href'));
+};
+picks.addEventListener('change', name);
+name();
+
 menu.addEventListener('click', () => menu.hidePopover?.());
 
-for (const code of document.querySelectorAll('.setup .code')) {
+for (const code of document.querySelectorAll('.code')) {
   const button = Object.assign(document.createElement('button'), { className: 'copy', textContent: 'Copy' });
   button.addEventListener('click', async () => {
     const done = await navigator.clipboard.writeText(code.querySelector('pre').textContent).then(() => 'Copied', () => 'Select and copy');
