@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://djain912.github.io/tab2local/</loc>
+    <image:image><image:loc>https://djain912.github.io/tab2local/dashboard.webp</image:loc></image:image>
+    <image:image><image:loc>https://djain912.github.io/tab2local/review.webp</image:loc></image:image>
+    <image:image><image:loc>https://djain912.github.io/tab2local/closed.webp</image:loc></image:image>
+    <image:image><image:loc>https://djain912.github.io/tab2local/history.webp</image:loc></image:image>
+    <image:image><image:loc>https://djain912.github.io/tab2local/settings.webp</image:loc></image:image>
+    <image:image><image:loc>https://djain912.github.io/tab2local/tests.webp</image:loc></image:image>
+  </url>
+</urlset>

@@ -1,0 +1,47 @@
+# Tab2Local
+
+> Tab2Local is a free, open source MCP server that runs on the user's own computer. Through it, an AI chat in a browser tab reads the user's project and proposes changes to its files. By default, no file changes until the user approves the change on a review page, and applied changes can be undone.
+
+It is for people who want to use a web chat on a local project without copying code back and forth, for example when their coding agent has reached its usage limit. License: Apache 2.0. Needs Node.js 24 or later. Tested on Windows 11.
+
+## How a chat connects
+
+- Sign-in as a custom connector: Claude (tested), ChatGPT, Mistral, Perplexity and Grok (built in, not tried in a real chat yet). The user's plan at that website must allow custom connectors.
+- Reading link and Copy button: for chats without connectors that can open web pages. Tested in the free web chats of DeepSeek and Qwen. The chat opens the files through a secret address that works for 4 hours, and the user copies its change back with one click.
+- On the same computer, without internet access: Claude Code and Claude Desktop (built in, not tried in a live chat yet).
+
+Chat websites reach the computer through Tailscale Funnel, which is free for personal use. There is no Tab2Local server.
+
+## Set it up
+
+```
+npm install -g https://github.com/Djain912/tab2local/releases/latest/download/tab2local.tgz
+tab2local share "C:\Users\me\Projects\shop" --propose
+tab2local start
+```
+
+Without `--propose`, the AI can only read. `tab2local pair` makes a code to sign in a chat, `tab2local doctor` finds problems.
+
+## What the AI cannot do
+
+- Approve its own change, share a folder, or turn on automatic approval. That is off by default.
+- Delete files, run commands or make network requests.
+- Leave a shared folder, or open files that look like secrets, such as .env.
+
+## What it does not protect from
+
+- Everything the AI reads is sent to the company behind it.
+- A change that is approved without reading it, or in a folder with automatic approval.
+- No person outside the project has reviewed its security yet.
+
+## Documentation
+
+- [README](https://raw.githubusercontent.com/Djain912/tab2local/main/README.md): overview and quick start
+- [Guide](https://raw.githubusercontent.com/Djain912/tab2local/main/docs/GUIDE.md): every feature, all commands, and help when something does not work
+- [Threat model](https://raw.githubusercontent.com/Djain912/tab2local/main/docs/THREAT_MODEL.md): what is protected, how, and what is not
+- [Source code](https://github.com/Djain912/tab2local)
+
+## Optional
+
+- [Your own relay](https://raw.githubusercontent.com/Djain912/tab2local/main/docs/RELAY.md): an own server and domain instead of Tailscale
+- [Decisions](https://raw.githubusercontent.com/Djain912/tab2local/main/docs/DECISIONS.md): what was decided and why
