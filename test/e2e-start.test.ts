@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:net';
 import { expect, test } from 'vitest';
 import { CLI, sandbox } from './sandbox.ts';
 
@@ -68,7 +69,7 @@ test('runs without a terminal until it is told to stop', async () => {
   expect(cli('stop')).toMatchObject({ status: 0, stdout: expect.stringContaining('was not running') });
   try {
     expect(cli('start', '--background', '--url', url, ...ports)).toMatchObject({ status: 0, stdout: expect.stringContaining('runs in the background'), stderr: '' });
-    await expect.poll(ups, { timeout: 20_000 }).toEqual([true, true]);
+    expect(await ups(), 'both work once it says so').toEqual([true, true]);
     expect(cli('start', '--background', ...ports), 'the reason of the hidden process is shown').toMatchObject({ status: 1, stderr: expect.stringContaining('already running') });
     expect(await ups()).toEqual([true, true]);
   } finally {
@@ -76,6 +77,17 @@ test('runs without a terminal until it is told to stop', async () => {
   }
   await expect.poll(ups, { timeout: 10_000 }).toEqual([false, false]);
 }, 90_000);
+
+test('a background start without its review page is no start', async () => {
+  const other = createServer().listen(18772, '127.0.0.1');
+  await once(other, 'listening');
+  try {
+    expect(cli('start', '--background', '--url', 'http://127.0.0.1:18771', '--public-port', '18771', '--port', '18772')).toMatchObject({ status: 1, stderr: expect.stringContaining('Port 18772 is used by another program') });
+    await expect.poll(() => isUp('http://127.0.0.1:18771/health'), { timeout: 5000 }).toBe(false);
+  } finally {
+    other.close();
+  }
+}, 60_000);
 
 // Never with "on" or "off" and a real data folder: that would change the startup apps of this computer.
 test.runIf(process.platform === 'win32')('starting with Windows is refused where it could not work', () => {

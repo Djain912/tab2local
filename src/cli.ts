@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { StringDecoder } from 'node:string_decoder';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +29,8 @@ const HELP = `PeekFile: AI chats read your folders and propose changes. You deci
   peekfile folders            list shared folders
   peekfile connect            show how to connect Claude Code or Claude Desktop
   peekfile start [--url <https address>]
-                              let chat websites connect, and open the review page
+                              let chat websites connect, and open the review page. The first
+                              time it gets a public address from Tailscale, if you agree
   peekfile start --background the same without a terminal
   peekfile stop               end PeekFile, also when it has no terminal
   peekfile autostart [on | off]
@@ -131,6 +133,7 @@ async function review(port: number, open: boolean): Promise<void> {
     const link = origin + createLogin(store);
     console.log(`${running ? 'The review page is already running.' : 'The review page is running. Press Ctrl+C to stop it.'}\n\n  ${link}\n\nThis link works once and for two minutes. Run "peekfile review" again for a new one.`);
     if (open) openInBrowser(link);
+    if (process.connected) process.send!(STARTED);
   };
 
   const last = getMeta(store, 'review_url');
@@ -153,6 +156,27 @@ function publicOrigin(url: string): string {
   throw new PeekError('--url needs the public address of this computer. It starts with https:// and is the one your tunnel shows.');
 }
 
+/** Asks in the terminal. Anything but yes is no. */
+async function ask(question: string): Promise<boolean> {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  terminal.on('SIGINT', () => process.exit(130));
+  try {
+    const answer = await Promise.race([terminal.question(question), new Promise<string>((resolve) => terminal.once('close', () => resolve('')))]);
+    return /^y(es)?$/i.test(answer.trim());
+  } finally {
+    terminal.close();
+  }
+}
+
+async function takingPort<T>(port: number, work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    throw new PeekError(`Port ${port} is in use. Either PeekFile is already running, then "peekfile review" opens its page and "peekfile stop" ends it. Or another program has the port. For another one, add --public-port ${port + 1} and point the tunnel to it.`);
+  }
+}
+
 const STARTED = 'started';
 
 /** Runs "peekfile start" in a process without a terminal, and waits until that one works or says why not. */
@@ -161,31 +185,19 @@ async function startInBackground(args: string[]): Promise<void> {
   const answer = await new Promise<unknown>((resolve) => {
     child.on('message', resolve).on('error', (error) => resolve(error.message)).on('exit', () => resolve('PeekFile stopped right away. Run "peekfile start" to see why.'));
   });
-  if (answer !== STARTED) throw new PeekError(String(answer));
+  if (answer !== STARTED) {
+    child.kill();
+    throw new PeekError(String(answer));
+  }
   child.disconnect();
   child.unref();
   console.log('PeekFile runs in the background.\n\n  peekfile review   opens its page\n  peekfile stop     ends it');
 }
 
-async function start(url: string | undefined, publicPort: number, reviewPort: number, open: boolean): Promise<void> {
+async function start(origin: string, publicPort: number, reviewPort: number, open: boolean): Promise<void> {
   const { startPublic } = await import('./http/public.ts');
   const store = openStore(defaultDataDir());
-  const origin = url === undefined ? getMeta(store, 'public_url') : publicOrigin(url);
-  if (!origin) {
-    throw new PeekError(`The first time, PeekFile needs the public address of this computer. With Tailscale:
-
-  tailscale funnel --bg ${publicPort}
-
-This shows an address. From then on, chat apps on the internet can reach PeekFile while it runs, and nothing else here. Then:
-
-  peekfile start --url https://<that address>`);
-  }
-  try {
-    await startPublic(store, publicPort, origin);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
-    throw new PeekError(`Port ${publicPort} is in use. Either PeekFile is already running, then "peekfile review" opens its page and "peekfile stop" ends it. Or another program has the port. For another one, add --public-port ${publicPort + 1} and point the tunnel to it.`);
-  }
+  await takingPort(publicPort, startPublic(store, publicPort, origin));
   setMeta(store, 'public_url', origin);
   console.log(`Chat websites can connect now. Add a connector with this address:
 
@@ -197,9 +209,11 @@ If the address does not open, the tunnel is off. With Tailscale: tailscale funne
 
   // The page that can change files runs in a process of its own, away from everything the internet can reach.
   const args = [fileURLToPath(import.meta.url), 'review', '--port', String(reviewPort), ...(open ? [] : ['--no-open'])];
-  spawn(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true });
+  const page = spawn(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true });
+  // Whether the page opened, for the one that started this in the background.
+  const tell = (answer: unknown) => void (process.connected && process.send!(answer));
+  page.on('message', tell).on('exit', () => tell('The review page stopped right away. Run "peekfile review" to see why.'));
   stopWhenAsked(store);
-  if (process.connected) process.send!(STARTED);
 }
 
 async function phone(url: string | undefined, off: boolean, reviewPort: number): Promise<void> {
@@ -386,9 +400,13 @@ async function main(): Promise<void> {
       return connect();
     case 'review':
       return review(portOf('port'), !values['no-open']);
-    case 'start':
-      if (values.background) return startInBackground([...otherPorts(), ...(values.url ? ['--url', values.url] : [])]);
-      return start(values.url, portOf('public-port'), portOf('port'), !values['no-open']);
+    case 'start': {
+      const port = portOf('public-port');
+      const { publicAddress } = await import('./tailscale.ts');
+      const origin = values.url === undefined ? (getMeta(openStore(defaultDataDir()), 'public_url') ?? (await takingPort(port, publicAddress(port, process.stdin.isTTY ? ask : undefined)))) : publicOrigin(values.url);
+      if (values.background) return startInBackground([...otherPorts(), '--url', origin]);
+      return start(origin, port, portOf('port'), !values['no-open']);
+    }
     case 'stop':
       return stop();
     case 'autostart':
@@ -449,7 +467,7 @@ try {
 } catch (error) {
   const usage = String((error as NodeJS.ErrnoException).code).startsWith('ERR_PARSE_ARGS');
   console.error(error instanceof PeekError || usage ? (error as Error).message : error);
-  // The one that started this in the background shows it.
+  // For the process that started this one.
   if (process.connected) process.send!((error as Error).message);
   process.exitCode = 1;
 }

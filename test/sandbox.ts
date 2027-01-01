@@ -9,7 +9,10 @@ export const CLI = path.resolve(process.env.PEEKFILE_CLI ?? path.join(import.met
 export function sandbox() {
   const base = tempDir();
   const root = path.join(base, 'My notes');
-  const env = { ...process.env, PEEKFILE_HOME: path.join(base, 'data') } as Record<string, string>;
+  // No program is found in this ProgramFiles, so that no test can change the real Tailscale of this computer.
+  // Names can have any case, and Windows would put the real folder back from ProgramW6432.
+  const rest = Object.entries(process.env).filter(([name]) => !/^program(files|w6432)$/i.test(name));
+  const env = { ...Object.fromEntries(rest), ProgramFiles: path.join(base, 'no programs'), PEEKFILE_HOME: path.join(base, 'data') } as Record<string, string>;
   write(root, {
     'todo.md': '# Todo\r\n- milk\r\n',
     '.env': 'KEY=1',

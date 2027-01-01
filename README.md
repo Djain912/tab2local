@@ -42,16 +42,11 @@ Now connect [a web chat](#connect-a-web-chat) or [an app on your computer](#conn
 
 Chat websites reach your computer over the internet, so this needs a tunnel. These steps use [Tailscale Funnel](https://tailscale.com/kb/1223/funnel). Requests stay encrypted until they arrive on your computer.
 
-1. Install Tailscale, sign in, and run this once. It shows your public address, which ends in `.ts.net`:
+1. [Install Tailscale](https://tailscale.com/download) and sign in. Personal use is free.
+2. Start PeekFile. The first time, it shows the public address your computer would get, and turns it on if you say yes. If Tailscale shows a link, open it: it allows public addresses for your account.
 
    ```
-   tailscale funnel --bg 8765
-   ```
-
-2. Start PeekFile with that address. Next time, `peekfile start` is enough:
-
-   ```
-   peekfile start --url https://my-pc.example.ts.net
+   peekfile start
    ```
 
 3. In the chat, add a custom connector with the address that `peekfile start` shows. It ends in `/mcp`.
@@ -62,11 +57,11 @@ You approve changes on the review page, not in the chat. That page is never on t
 
 Only the chat websites in the table above and programs on your own computer can sign in. Others are refused.
 
-To cut access, press Disconnect under AI apps, or run `peekfile revoke --all`. To take the computer off the internet, run `peekfile stop` and `tailscale funnel reset`.
+To cut access, press Disconnect under AI apps, or run `peekfile revoke --all`. To take the computer off the internet, run `peekfile stop` and `tailscale funnel --https=443 off`. To turn the address on again: `tailscale funnel --bg 8765`.
 
 If something does not work, run `peekfile doctor`. It checks the address from outside too.
 
-You can also use [your own relay and domain](docs/RELAY.md) instead of Tailscale Funnel.
+You can also use [your own relay and domain](docs/RELAY.md) instead of Tailscale Funnel. Any other tunnel needs a fixed `https://` address that leads to port 8765: `peekfile start --url https://<its address>`.
 
 ### Keep it running
 

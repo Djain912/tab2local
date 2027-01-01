@@ -26,7 +26,7 @@ test('share, folders, unshare and their errors', () => {
   expect(connect).toContain(`--env "PEEKFILE_HOME=${env.PEEKFILE_HOME}" -- "`);
   expect(JSON.parse(connect.slice(connect.indexOf('{'), connect.lastIndexOf('}') + 1)).mcpServers.peekfile.env).toEqual({ PEEKFILE_HOME: env.PEEKFILE_HOME });
   expect(cli().stdout).toContain('peekfile review');
-  expect(cli('start', '--no-open')).toMatchObject({ status: 1, stderr: expect.stringContaining('peekfile start --url https://') });
+  for (const how of ['--no-open', '--background']) expect(cli('start', how), how).toMatchObject({ status: 1, stderr: expect.stringMatching(/tailscale\.com\/download[\s\S]*peekfile start --url https:\/\//) });
   for (const url of ['http://example.com', 'example', 'https://user:pw@example.com']) expect(cli('start', '--no-open', '--url', url).stderr, url).toContain('starts with https://');
   expect(cli('pair').stdout).toMatch(/^\s+[A-Z0-9]{4}-[A-Z0-9]{4}\n/);
   expect(cli('revoke').stdout).toContain('No app is connected');

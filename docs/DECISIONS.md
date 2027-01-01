@@ -56,7 +56,7 @@ When an app is refused, the terminal that runs `peekfile start` prints the addre
 - **A connection ends after a year**, or after 30 days without use.
 - **The sign-in page leaves out two security headers that the review page has.** Chrome applies `form-action` to the redirect back to the app too, and `Cross-Origin-Opener-Policy` cuts the link to a chat that opened the page as a pop-up. The page has no script, and everything on it is escaped.
 - **The Apps page** has the pairing button, the list of connected apps and Disconnect. The plan's Settings screen would also list shared folders; `peekfile folders` does that.
-- **A tunnel is not started by PeekFile.** The user runs `tailscale funnel` once. Opening a computer to the internet should be a step the user takes knowingly.
+- **A tunnel was not started by PeekFile at first.** The user ran `tailscale funnel` once. Opening a computer to the internet should be a step the user takes knowingly. Since 1 January 2027 `peekfile start` does it after a question, see below.
 
 ### What the second review changed
 
@@ -147,6 +147,18 @@ What the first try from claude.ai changed (1 January 2027):
 - **`peekfile stop` leaves a mark in the database**, and the running processes end when they see it. Ending a process by its number could hit another program that got the number later.
 - **In the background nothing is printed**, so no sign-in link can end up in a log file. Errors at the start are passed to the command that started it.
 - **The first page refreshes every 10 seconds instead of 3**, and every 30 while something waits. A page that jumps while you read it was part of the complaint.
+
+## Tailscale set up by `peekfile start` (1 January 2027, asked for by the user)
+
+- **It asks first, and only a typed yes counts.** The question shows the exact address and says that its name becomes public. Without a terminal, or with an empty answer, nothing is turned on.
+- **What the address leads to already is never replaced.** Funnel works for a whole port, so turning it on would also publish what the user set up for their own devices only. In that case PeekFile stops and shows two ways on.
+- **PeekFile takes its own port before the address is turned on.** Otherwise another program on that port would be on the internet.
+- **An address that already leads to PeekFile is used without a question**, also on another port.
+- **It only happens while no address is known.** If the user turns the address off later, `peekfile start` shows the command but does not turn it on again.
+- **Tests use a stand-in for Tailscale.** The sandbox hides the real one. Windows restores `ProgramFiles` from `ProgramW6432` in each new process, so both have to go.
+- **A background start now waits until the review page is open.** Before, it reported success too early: `peekfile stop` right after it said that nothing was running, and a review page that could not open went unnoticed.
+
+Not tried: the step that turns the address on, with the real Tailscale and an account that never used Funnel.
 
 ## Fixed defects of 0.1
 

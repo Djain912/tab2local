@@ -258,7 +258,7 @@
       <details><summary>Can it read a large project?</summary><p>Yes, in parts. The chat gets a list of the files with the names of the functions in them, and then opens what it needs. How much it can keep in mind depends on the chat and its model.</p></details>
       <details><summary>What if I edit a file while a change waits?</summary><p>The change becomes a conflict and nothing is written. Ask the AI to read the file again and propose a new one.</p></details>
       <details><summary>Does my computer have to be on?</summary><p>Yes. A chat can reach your files only while PeekFile runs. It can start together with Windows, and one button on the review page pauses every AI.</p></details>
-      <details><summary>Do I need Tailscale?</summary><p>Only for chat websites, because they reach your computer over the internet. Requests stay encrypted until they arrive on your computer. You can also use your own server and domain.</p></details>
+      <details><summary>Do I need Tailscale?</summary><p>Only for chat websites, because they reach your computer over the internet. You install it and sign in once, and PeekFile sets up the rest. Requests stay encrypted until they arrive on your computer. You can also use your own server and domain.</p></details>
       <details><summary>Which systems does it run on?</summary><p>It was tested on Windows 11 with Node.js 24. It is written for macOS and Linux too, but was not tried there yet.</p></details>
       <details><summary>Has anyone checked the security?</summary><p>Four reviews by separate AI agents attacked the running program. The problems they found were fixed, except two that are documented as known limits. Sharing folders on the review page, the pause button and starting with Windows are new. They were checked for errors, but not attacked yet. No person outside the project has reviewed it yet.</p></details>
       <details><summary>What does it cost?</summary><p>Nothing. PeekFile is free under the Apache 2.0 license.</p></details>
@@ -285,9 +285,8 @@ npm install -g .</pre></div>
       </li>
       <li>
         <h3>Connect your web chat</h3>
-        <p>With Tailscale installed, use the address that the first command shows. Then add the address from PeekFile as a custom connector in your chat and type the pairing code.</p>
-        <div class="code"><pre>tailscale funnel --bg 8765
-peekfile start --url https://my-pc.example.ts.net</pre></div>
+        <p>Install Tailscale and sign in first. This command then sets up a public address, after asking you. Add that address as a custom connector in your chat and type the pairing code.</p>
+        <div class="code"><pre>peekfile start</pre></div>
       </li>
       <li>
         <h3>Or connect an app on your computer</h3>
