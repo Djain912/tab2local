@@ -2,7 +2,7 @@
 
 ## Logo drawings
 
-The logo drawings in `site/index.html` were redrawn in one colour from two icon collections, both under the MIT License below.
+The logo drawings in `site/index.html` and `src/http/logos.ts` were redrawn in one colour from two icon collections, both under the MIT License below.
 
 - [Lobe Icons](https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub: Gemini, Copilot, Meta AI, Z.ai, MiniMax, Doubao, Poe and HuggingChat.
 - [svgl](https://github.com/pheralb/svgl), Copyright (c) 2022 Pablo Hdez: Claude, ChatGPT, Grok, Mistral, Perplexity, DeepSeek, Qwen, Kimi and Manus.

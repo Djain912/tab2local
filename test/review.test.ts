@@ -278,6 +278,14 @@ describe('two projects and several AIs', () => {
   // Or the changes of later tests would join these sessions.
   afterAll(() => void store.db.exec("UPDATE changes SET client = 'earlier'"));
 
+  test('an AI without a logo gets two letters, whatever it calls itself', async () => {
+    const ids = ['ai at constructor', 'ai at tool.example: claude', 'chat: "#ai-claude"/>', 'ai'].map((client, i) => add(`Name ${i}`, client, `notes/n${i}.md`));
+    const { body } = await get('/');
+    expect([...body.matchAll(/<span class="ai"[^>]*>(.*?)<\/span>/g)].map(([, mark]) => mark)).toEqual(['co', 'cl', '&quot;#', 'An']);
+    expect(body).not.toContain('<symbol');
+    for (const id of ids) closePending(store, id, 'discarded');
+  });
+
   test('each project shows only its own changes, and who made them', async () => {
     const inNotes = add('<b>For notes</b>', 'ai at claude.ai', 'notes/p1.md');
     const inApp = add('For app', 'ai at chatgpt.com', 'app/src/p1.ts');
@@ -291,7 +299,8 @@ describe('two projects and several AIs', () => {
     expect(home).toMatch(/Other projects[\s\S]*href="\/folder\/plans"><span class="to">plans<\/span><\/a>[\s\S]*No changes yet[\s\S]*Read only/);
 
     expect(home, 'the menu').toMatch(/href="\/folder\/app">.*<span>app<\/span> <b>2<span class="sr"> waiting<\/span><\/b><\/a>\n.*<span>notes<\/span> <b>2<.*\n.*<span>plans<\/span><\/a>/);
-    expect(block(home, 'notes')).toContain('<span class="ai claude" aria-hidden="true">Cl</span>');
+    expect(block(home, 'notes')).toContain('<span class="ai claude" aria-hidden="true"><svg><use href="#ai-claude"/></svg></span>');
+    expect(home.match(/<symbol id="ai-\w+"/g), 'each logo once, and only those in use').toEqual(['<symbol id="ai-claude"', '<symbol id="ai-chatgpt"']);
 
     applied(inNotes);
     applied(inApp);
@@ -356,7 +365,7 @@ describe('two projects and several AIs', () => {
     const before = add('Older, but of notes', 'ai at claude.ai', 'notes/n.md');
     store.db.prepare('UPDATE changes SET created_at = created_at - 1000 WHERE id = ?').run(before);
     const done = applied(add('Done', 'ai at claude.ai', 'app/done.ts'));
-    expect((await get(`/change/${done}`)).body, 'stay in this project').toContain(`<a href="/change/${next}">Review the next one (2 waiting)`);
+    expect((await get(`/change/${done}`)).body, 'stay in this project').toContain(`href="/change/${next}">Review the next one (2 waiting)`);
 
     unshareFolder(store, 'app');
     const home = (await get('/')).body;
@@ -441,8 +450,9 @@ test('a folder is picked, shared and removed on the page', async () => {
   write(base, { 'Projects/web shop & co/a.txt': 'x', 'Projects/.hidden/a.txt': 'x', 'Projects/note.txt': 'x' });
   const at = (dir: string) => `/share?at=${encodeURIComponent(dir)}`;
   const { body } = await get(at(path.join(base, 'Projects')));
-  expect(body).toContain(`<a href="${at(path.join(base, 'Projects', 'web shop & co'))}">web shop &amp; co</a>`);
-  expect(body).toContain(`<a href="${at(base)}">Up one folder</a>`);
+  const links = body.replace(/<svg.*?<\/svg>/g, '');
+  expect(links).toContain(`<a href="${at(path.join(base, 'Projects', 'web shop & co'))}">web shop &amp; co</a>`);
+  expect(links).toContain(`<a href="${at(base)}">Up one folder</a>`);
   expect(body).not.toMatch(/\.hidden|note\.txt/);
   expect((await get(at(base))).body, 'the parent of shared folders').toMatch(/<i>shared<\/i>/);
   expect((await get(at(root))).body).toContain('already shared as <a href="/folder/notes">');
@@ -502,7 +512,9 @@ test('the theme is kept in a cookie and leads back to the same page', async () =
   expect(dark).toMatchObject({ status: 303, headers: { location: '/history' } });
   const chosen = String(dark.headers['set-cookie']).split(';')[0]!;
   expect((await get('/style.css', { cookie: chosen })).body).toMatch(/:root \{ color-scheme: dark;[^}]*\}$/);
-  expect((await get('/style.css', { cookie: '' })).body).not.toMatch(/color-scheme: dark; --in/);
+  const first = (await get('/style.css', { cookie: '' })).body;
+  expect(first, 'light until the user picks dark').toMatch(/:root \{\s*color-scheme: light;/);
+  expect(first).not.toMatch(/color-scheme: dark; --in|prefers-color-scheme/);
   expect((await get('/style.css', { cookie: 'tab2local_theme=constructor' })).body).not.toContain('function');
   for (const [from, to] of [[`${origin}/change/0123456789ab/approve`, '/change/0123456789ab'], [`${origin}/folder/notes`, '/folder/notes'], ['https://evil.example//evil.example', '/'], ['nonsense', '/'], [`${origin}/login?key=x`, '/']] as const)
     expect((await pick('light', from)).headers.location, from).toBe(to);

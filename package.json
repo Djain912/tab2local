@@ -1,6 +1,6 @@
 {
   "name": "tab2local",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "An MCP server that lets the AI chat in your browser read and edit the project on your computer. You approve the changes.",
   "keywords": [
     "mcp",
@@ -27,7 +27,8 @@
     "tab2local": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "engines": {
     "node": ">=24"

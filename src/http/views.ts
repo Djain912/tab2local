@@ -8,6 +8,7 @@ import type { ReadingLink } from '../core/link.ts';
 import type { Folder } from '../core/pathguard.ts';
 import { canRun, HIDDEN, mustAsk } from '../core/risks.ts';
 import { type Run, stateOf } from '../core/runs.ts';
+import { LOGOS } from './logos.ts';
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -34,6 +35,7 @@ const PLUG = icon('M6.5 2v3.5M11.5 2v3.5M4 5.5h10V8a5 5 0 0 1-10 0ZM9 13v3');
 const FOLDER = icon('M2 4.5h4.75L8.5 6.25H16v8.25H2Z');
 const PLUS = icon('M9 3.5v11M3.5 9h11');
 const PAUSE = icon('M6.25 4v10M11.75 4v10');
+const UP = icon('M9 14.5v-11M4.5 8 9 3.5 13.5 8');
 
 // Both are in the page, and the styles show the one that changes something: only the browser knows what "follow the system" means now.
 const THEME = `<form class="theme" method="post" action="/theme">
@@ -109,6 +111,8 @@ ${frame.links.length > 0 && !frame.isPaused ? `<p class="live" role="status"><st
   const banner = frame?.isPaused
     ? `\n<div class="paused" role="status"><p><strong>Paused.</strong> No AI can read your projects or propose changes.${frame.isPhone ? ' You can only resume at the computer.' : ''}</p>${frame.isPhone ? '' : pause('no', 'Resume')}</div>`
     : '';
+  // Each logo is in the page once, however many rows show it. Text from outside cannot hold these quotes.
+  const logos = Object.entries(LOGOS).filter(([name]) => body.includes(`<use href="#ai-${name}"/>`));
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -126,7 +130,7 @@ ${top}
 <main id="main">
 ${body}
 </main>
-</div>
+</div>${logos.length > 0 ? `\n<svg class="logos" aria-hidden="true">${logos.map(([, drawing]) => drawing).join('')}</svg>` : ''}
 </body>
 </html>
 `;
@@ -151,8 +155,14 @@ const AIS: [RegExp, string][] = [
 ];
 const knownAi = (client: string) => AIS.find(([is]) => is.test(client))?.[1];
 const aiOf = (client: string) => show(knownAi(client) ?? client.replace(/^.*?: |^(ai|chat) at /, ''));
-/** Two letters, because Claude and ChatGPT start with the same one, in the colour of the AI. Its name is always next to it. */
-const badge = (client: string) => `<span class="ai ${knownAi(client)?.split(' ')[0]!.toLowerCase() ?? ''}" aria-hidden="true">${show([...(knownAi(client) ?? client.replace(/^.*?: |^(ai|chat) at /, ''))].slice(0, 2).join(''))}</span>`;
+/** The logo of the AI in its colour, or the first two letters where there is none. Its name is always next to it. */
+function badge(client: string): string {
+  const name = knownAi(client) ?? client.replace(/^.*?: |^(ai|chat) at /, '');
+  const logo = name === 'Codex' ? 'chatgpt' : name.split(' ')[0]!.toLowerCase();
+  return knownAi(client) && Object.hasOwn(LOGOS, logo)
+    ? `<span class="ai ${logo}" aria-hidden="true"><svg><use href="#ai-${logo}"/></svg></span>`
+    : `<span class="ai" aria-hidden="true">${show([...name].slice(0, 2).join(''))}</span>`;
+}
 
 const expiry = (change: ChangeSummary) => `Expires in ${count(Math.max(1, Math.round((change.created_at + EXPIRES_MS - Date.now()) / 3_600_000)), 'hour')}`;
 
@@ -356,14 +366,15 @@ ${
 <h2><span class="step">1</span> Start the chat</h2>
 <p>Click the box to select its text, press Ctrl+C, and paste it into the chat. Turn on web search there, and Thinking if the chat has it. Write your question under the text.</p>
 <pre class="copy long" tabindex="0">${attribute(message)}</pre>
-<p>Gemini cannot open the link. <a href="/folder/${folder.alias}/file">Give it your project as one file</a> instead. This also works for other chats that take files.</p>
+<p class="tip">Gemini cannot open the link. <a href="/folder/${folder.alias}/file">Give it your project as one file</a> instead. This also works for other chats that take files.</p>
 </section>
 <section class="card">
 <h2><span class="step">2</span> When the chat sends a change</h2>
 ${
   folder.mode === 'read'
-    ? `<p>This project is read only, so nothing happens. You can allow changes in its <a href="/folder/${folder.alias}/settings">settings</a>. Then give the chat the new text from here.</p>`
-    : `<p>Press Copy on its code block. Tab2Local notices that and ${folder.auto ? 'writes the change right away, because this project applies changes automatically. If your browser does not say which website it is from, the change opens instead' : 'opens the change, so that you can approve or reject it'}. Nothing happened? <a href="/folder/${folder.alias}/paste">Paste it yourself</a>.</p>
+    ? `<p class="tip">This project is read only, so nothing happens. You can allow changes in its <a href="/folder/${folder.alias}/settings">settings</a>. Then give the chat the new text from here.</p>`
+    : `<p>Press Copy on its code block. Tab2Local notices that and ${folder.auto ? 'writes the change right away, because this project applies changes automatically. If your browser does not say which website it is from, the change opens instead' : 'opens the change, so that you can approve or reject it'}.</p>
+<p class="tip">Nothing happened? <a href="/folder/${folder.alias}/paste">Paste it yourself</a>.</p>
 <p class="meta">While this link is on, Tab2Local looks at each text you copy. It only takes changes with the code of this project, with the name of the website they are from, and keeps nothing else.</p>`
 }
 </section>
@@ -383,7 +394,7 @@ ${press('stop-link', 'Stop the link')}
 ${frame.isPhone ? '' : `<section class="card">
 <h2>What stays closed</h2>
 <p>Secrets, packages such as <code>node_modules</code>, what <code>.gitignore</code> names, and what you tick.</p>
-<p class="links"><a href="/folder/${folder.alias}/files">Choose files</a></p>
+<p><a class="button quiet" href="/folder/${folder.alias}/files">Choose files</a></p>
 </section>`}
 <section class="card">
 <h2>What was opened</h2>
@@ -446,7 +457,7 @@ ${closed.length > 0 ? `<p>Closed, so the chat knows nothing of them: ${closed.to
         ? `<div class="note"><p>Gemini takes in about 32,000 tokens at once if you have no paid plan, and the chat itself needs some of them. It may miss parts of this file. Use “Choose files” to close what the chat does not need. The largest are:</p>
 <ul class="points">${largest.map(([name, chars]) => `<li>${show(name)}, ${about(chars)}</li>`).join('\n')}</ul></div>\n`
         : ''
-    }<div class="bar"><form method="post" action="/folder/${folder.alias}/download">${hidden(frame)}<button class="main">Download</button></form><a href="/folder/${folder.alias}/files">Choose files</a></div>
+    }<div class="bar"><form method="post" action="/folder/${folder.alias}/download">${hidden(frame)}<button class="main">Download</button></form><a class="button quiet" href="/folder/${folder.alias}/files">Choose files</a></div>
 <p class="meta">The file stays as it is when your project changes. Then download a new one and upload it to the same chat.</p>
 </section>
 <section class="card">
@@ -458,8 +469,9 @@ ${closed.length > 0 ? `<p>Closed, so the chat knows nothing of them: ${closed.to
 <h2><span class="step">3</span> When the chat sends a change</h2>
 ${
       folder.mode === 'read'
-        ? `<p>This project is read only, so nothing happens. You can allow changes in its <a href="/folder/${folder.alias}/settings">settings</a>. Then give the chat the new text from here.</p>`
-        : `<p>Press Copy on its code block while the reading link is on. Tab2Local notices that and opens the change, so that you can approve or reject it.${folder.auto ? ' This project applies changes automatically, but one from Gemini still waits for you.' : ''} Nothing happened? <a href="/folder/${folder.alias}/paste">Paste it yourself</a>.</p>`
+        ? `<p class="tip">This project is read only, so nothing happens. You can allow changes in its <a href="/folder/${folder.alias}/settings">settings</a>. Then give the chat the new text from here.</p>`
+        : `<p>Press Copy on its code block while the reading link is on. Tab2Local notices that and opens the change, so that you can approve or reject it.${folder.auto ? ' This project applies changes automatically, but one from Gemini still waits for you.' : ''}</p>
+<p class="tip">Nothing happened? <a href="/folder/${folder.alias}/paste">Paste it yourself</a>.</p>`
     }
 </section>`,
   );
@@ -570,7 +582,7 @@ export function sharePage(place: Place, refusal: string, shared: Folder[], draft
   const link = (path: string, text: string) => `<a href="/share?at=${encodeURIComponent(path)}">${text}</a>`;
   const sharedAs = (path: string) => shared.find((f) => f.path === path)?.alias;
   const here = sharedAs(place.at);
-  const rows = place.folders.map((f) => `<li>${link(f.path, show(f.name))}${sharedAs(f.path) ? ' <i>shared</i>' : ''}</li>`);
+  const rows = place.folders.map((f) => `<li>${link(f.path, `${FOLDER}${show(f.name)}`)}${sharedAs(f.path) ? ' <i>shared</i>' : ''}</li>`);
   const form = here
     ? `<p>This folder is already shared as <a href="/folder/${here}">${show(here)}</a>.</p>`
     : refusal
@@ -597,7 +609,7 @@ ${problem ? `<p class="note" role="alert">${show(problem)}</p>` : ''}
 <div class="split pick">
 <section class="card">
 <h2>Folders in here</h2>
-<ul class="list">${place.parent ? `<li>${link(place.parent, 'Up one folder')}</li>` : ''}${rows.join('\n')}</ul>
+<ul class="list">${place.parent ? `<li>${link(place.parent, `${UP}Up one folder`)}</li>` : ''}${rows.join('\n')}</ul>
 ${rows.length === 0 ? '<p class="meta">No folders in this one</p>' : ''}
 </section>
 <section class="card">
@@ -778,7 +790,7 @@ export function changePage(
   // The next one of this project, and only then one of another.
   const others = waiting.filter((c) => c.id !== change.id);
   const next = others.find((c) => c.files.some((f) => f.root === files[0]?.root)) ?? others[0];
-  const more = next && change.status !== 'pending' ? `<a href="/change/${next.id}">Review the next one (${others.length} waiting)</a>` : '';
+  const more = next && change.status !== 'pending' ? `<a class="button" href="/change/${next.id}">Review the next one (${others.length} waiting)</a>` : '';
   const inSession = change.status === 'applied' && sessions.get(change.session);
   const together = inSession ? `<a href="/session/${change.session}">Undo ${inSession} changes by ${aiOf(change.client)}</a>` : '';
   const bar =

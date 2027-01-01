@@ -40,9 +40,9 @@ export interface Clipboard {
   open: (page: string) => void;
 }
 
-/** Added to the styles when the user chose one. Without it, the pages follow the system. */
+/** Added to the styles when the user chose one. The pages are light without it, whatever the system says. */
 const THEMES: Record<string, string> = {
-  light: ':root { color-scheme: light; --in-light: inline-flex; --in-dark: none; }',
+  light: '',
   dark: ':root { color-scheme: dark; --in-light: none; --in-dark: inline-flex; }',
 };
 

@@ -107,7 +107,7 @@ Connected chats can then reach your shared folders whenever the computer is on. 
 
 ![The review page: three changes of two projects wait, with the first changed lines and the AI that proposed them](../site/dashboard.webp)
 
-- **Home** shows what waits for you, project by project: the first changed lines, and the AI that proposed them, each in its own colour. When nothing waits, it shows the latest change.
+- **Home** shows what waits for you, project by project: the first changed lines, and the AI that proposed them, each with its logo. When nothing waits, it shows the latest change.
 - **Your projects are in the menu on the left**, each with the number of changes that wait in it. A project has three pages: its changes, its reading link and its settings. "All changes" lists every project together.
 - **AI apps** lists the connected chat websites, makes pairing codes and disconnects.
 - **Pause all AI** stops every AI at once, without disconnecting any. Nobody can read or propose until you press Resume.
