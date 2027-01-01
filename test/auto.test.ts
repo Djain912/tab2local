@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, test } from 'vitest';
 import { approve, recover, undo } from '../src/core/apply.ts';
-import { applyAutomatic, setAuto } from '../src/core/auto.ts';
+import { applyAutomatic, setAuto, setPaused } from '../src/core/auto.ts';
 import { changeFiles, changeHash, countSessions, getChange, propose } from '../src/core/changes.ts';
 import { listFolders, shareFolder, unshareFolder } from '../src/core/folders.ts';
 import { openStore, type Store } from '../src/core/store.ts';
@@ -34,6 +34,17 @@ test('nothing is applied by itself until the user turns it on', () => {
   applyAutomatic(store);
   expect(getChange(store, id).status).toBe('pending');
   expect(cart()).toBe('old\n');
+});
+
+test('a pause also holds what would be applied by itself', () => {
+  setAuto(store, 'shop', true);
+  setPaused(store, true);
+  const id = edit();
+  applyAutomatic(store);
+  expect(getChange(store, id)).toMatchObject({ status: 'pending', note: '' });
+  setPaused(store, false);
+  applyAutomatic(store);
+  expect(getChange(store, id).status).toBe('applied');
 });
 
 test('applies new changes once it is on, says so, and undo still works', () => {

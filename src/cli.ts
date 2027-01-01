@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Store } from './core/store.ts';
@@ -28,6 +29,10 @@ const HELP = `PeekFile: AI chats read your folders and propose changes. You deci
   peekfile connect            show how to connect Claude Code or Claude Desktop
   peekfile start [--url <https address>]
                               let chat websites connect, and open the review page
+  peekfile start --background the same without a terminal
+  peekfile stop               end PeekFile, also when it has no terminal
+  peekfile autostart [on | off]
+                              start PeekFile in the background when you sign in to Windows
   peekfile phone [--url <https address> | --off]
                               approve changes from your phone, through Tailscale
   peekfile pair               make the code that lets a chat website connect
@@ -66,6 +71,59 @@ async function isOurs(store: Store, origin: string): Promise<boolean> {
   }
 }
 
+/** Ends this process once "peekfile stop" asks for it. Without a terminal, nothing else could. */
+function stopWhenAsked(store: Store): void {
+  const before = getMeta(store, 'stop');
+  setInterval(() => {
+    try {
+      if (getMeta(store, 'stop') !== before) process.exit();
+    } catch {
+      // The data folder is busy. The next look is in half a second.
+    }
+  }, 500).unref();
+}
+
+async function stop(): Promise<void> {
+  const store = openStore(defaultDataDir());
+  const page = getMeta(store, 'review_url');
+  const ran = page !== undefined && (await isOurs(store, page));
+  setMeta(store, 'stop', randomUUID());
+  if (!ran) return console.log('PeekFile was not running.');
+  for (let i = 0; i < 50; i++) {
+    await sleep(200);
+    if (!(await isOurs(store, page))) return console.log('PeekFile has stopped. Chat websites can no longer reach your folders.');
+  }
+  throw new PeekError('PeekFile did not stop within 10 seconds. You can end it in the Task Manager, where it is called "Node.js".');
+}
+
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+/** Windows ignores longer ones. */
+const MAX_RUN = 260;
+
+/** An entry among the user's own startup apps, where Windows also shows it and can turn it off. */
+function autostart(what: string | undefined, ports: string[]): void {
+  if (process.platform !== 'win32') throw new PeekError('This is for Windows. On this system, add this to the programs that start when you sign in: peekfile start --background');
+  // Not looked up by name: that would also find a reg.exe in the current folder.
+  const reg = (...args: string[]) => spawnSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe'), args, { encoding: 'utf8', windowsHide: true });
+  const isOn = () => reg('query', RUN_KEY, '/v', 'PeekFile').status === 0;
+  if (what === undefined) return console.log(isOn() ? 'PeekFile starts when you sign in to Windows. To change that: peekfile autostart off' : 'PeekFile does not start by itself. To change that: peekfile autostart on');
+  if (what !== 'on' && what !== 'off') throw new PeekError('Usage: peekfile autostart [on | off]');
+  if (what === 'off') {
+    if (isOn() && reg('delete', RUN_KEY, '/v', 'PeekFile', '/f').status !== 0) throw new PeekError('Windows refused to remove the entry. You can turn PeekFile off in the Task Manager, under Startup apps.');
+    return console.log('PeekFile no longer starts by itself. If it runs now, "peekfile stop" ends it.');
+  }
+  if (process.env.PEEKFILE_HOME) throw new PeekError('PEEKFILE_HOME is set here, and Windows would start PeekFile without it. Autostart only works with the normal data folder.');
+  if (!getMeta(openStore(defaultDataDir()), 'public_url')) throw new PeekError('Run "peekfile start" once first. It asks for the public address of this computer, and keeps it.');
+  const command = [`"${process.execPath}"`, `"${fileURLToPath(import.meta.url)}"`, 'start', '--background', ...ports].join(' ');
+  if (command.length > MAX_RUN) throw new PeekError('The path to PeekFile is too long for the startup apps of Windows. Install it in a folder with a shorter path.');
+  const { status, stderr } = reg('add', RUN_KEY, '/v', 'PeekFile', '/t', 'REG_SZ', '/d', command, '/f');
+  if (status !== 0) throw new PeekError(`Windows refused to add PeekFile to the startup apps. ${stderr.trim()}`);
+  console.log(`PeekFile now starts in the background when you sign in to Windows. A window may flash for a moment.
+Connected chats can then use your shared folders whenever this computer is on. "Pause all AI" on the review page cuts them off.
+
+To start it now, without signing in again: peekfile start --background`);
+}
+
 async function review(port: number, open: boolean): Promise<void> {
   const { createLogin, HOST, startReview } = await import('./http/review.ts');
   const store = openStore(defaultDataDir());
@@ -80,7 +138,8 @@ async function review(port: number, open: boolean): Promise<void> {
   try {
     announce((await startReview(store, port)).origin, false);
     // Started by "peekfile start": stop with it, however it ends.
-    process.on('disconnect', () => process.exit());
+    if (process.connected) process.on('disconnect', () => process.exit());
+    else stopWhenAsked(store);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
     if (await isOurs(store, `http://${HOST}:${port}`)) return announce(`http://${HOST}:${port}`, true);
@@ -92,6 +151,20 @@ function publicOrigin(url: string): string {
   const { protocol, hostname, username, origin } = URL.parse(url) ?? {};
   if (!username && (protocol === 'https:' || (protocol === 'http:' && hostname === '127.0.0.1'))) return origin!;
   throw new PeekError('--url needs the public address of this computer. It starts with https:// and is the one your tunnel shows.');
+}
+
+const STARTED = 'started';
+
+/** Runs "peekfile start" in a process without a terminal, and waits until that one works or says why not. */
+async function startInBackground(args: string[]): Promise<void> {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'start', '--no-open', ...args], { detached: true, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  const answer = await new Promise<unknown>((resolve) => {
+    child.on('message', resolve).on('error', (error) => resolve(error.message)).on('exit', () => resolve('PeekFile stopped right away. Run "peekfile start" to see why.'));
+  });
+  if (answer !== STARTED) throw new PeekError(String(answer));
+  child.disconnect();
+  child.unref();
+  console.log('PeekFile runs in the background.\n\n  peekfile review   opens its page\n  peekfile stop     ends it');
 }
 
 async function start(url: string | undefined, publicPort: number, reviewPort: number, open: boolean): Promise<void> {
@@ -111,20 +184,22 @@ This shows an address. From then on, chat apps on the internet can reach PeekFil
     await startPublic(store, publicPort, origin);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
-    throw new PeekError(`Port ${publicPort} is in use. Either "peekfile start" is already running, or another program has it. For another port, add --public-port ${publicPort + 1} and point the tunnel to it.`);
+    throw new PeekError(`Port ${publicPort} is in use. Either PeekFile is already running, then "peekfile review" opens its page and "peekfile stop" ends it. Or another program has the port. For another one, add --public-port ${publicPort + 1} and point the tunnel to it.`);
   }
   setMeta(store, 'public_url', origin);
   console.log(`Chat websites can connect now. Add a connector with this address:
 
   ${origin}/mcp
 
-When it asks for a pairing code, use Apps on the review page, or run "peekfile pair". Press Ctrl+C to stop.
+When it asks for a pairing code, use AI apps on the review page, or run "peekfile pair". Press Ctrl+C to stop.
 If the address does not open, the tunnel is off. With Tailscale: tailscale funnel --bg ${publicPort}
 `);
 
   // The page that can change files runs in a process of its own, away from everything the internet can reach.
   const args = [fileURLToPath(import.meta.url), 'review', '--port', String(reviewPort), ...(open ? [] : ['--no-open'])];
-  spawn(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+  spawn(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true });
+  stopWhenAsked(store);
+  if (process.connected) process.send!(STARTED);
 }
 
 async function phone(url: string | undefined, off: boolean, reviewPort: number): Promise<void> {
@@ -182,7 +257,6 @@ function quoted(arg: string): string {
   return /^[^\s"&|<>^()!%]+$/.test(arg) ? arg : `"${arg.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1')}"`;
 }
 
-/** Runs what the user typed and keeps a copy of what it prints for the chats. */
 /**
  * The file in `dir` that cmd.exe would run in place of an installed program with the same name, because it looks there first.
  * PowerShell does not, so "peekfile run" in front of a command would otherwise change what runs.
@@ -195,6 +269,7 @@ function plantedIn(line: string, dir: string): string | undefined {
   return here.find((name) => commands.some((command) => command === name.toLowerCase() || command === path.parse(name).name.toLowerCase()));
 }
 
+/** Runs what the user typed and keeps a copy of what it prints for the chats. */
 async function run(args: string[]): Promise<void> {
   if (args[0] === '--') args.shift();
   if (args.length === 0 || /^(-h|--help)$/.test(args[0]!)) throw new PeekError('Usage: peekfile run <command>, for example: peekfile run npm test');
@@ -266,6 +341,7 @@ async function main(): Promise<void> {
       all: { type: 'boolean', default: false },
       off: { type: 'boolean', default: false },
       'no-open': { type: 'boolean', default: false },
+      background: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -279,6 +355,8 @@ async function main(): Promise<void> {
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new PeekError(`--${option} needs a number from 1024 to 65535.`);
     return port;
   };
+  /** The ports, if they are not the usual ones, for another process. */
+  const otherPorts = () => (['port', 'public-port'] as const).flatMap((option) => (portOf(option) === (option === 'port' ? 8766 : 8765) ? [] : [`--${option}`, String(portOf(option))]));
   if (values.help || command === 'help') return console.log(HELP);
 
   switch (command) {
@@ -309,7 +387,12 @@ async function main(): Promise<void> {
     case 'review':
       return review(portOf('port'), !values['no-open']);
     case 'start':
+      if (values.background) return startInBackground([...otherPorts(), ...(values.url ? ['--url', values.url] : [])]);
       return start(values.url, portOf('public-port'), portOf('port'), !values['no-open']);
+    case 'stop':
+      return stop();
+    case 'autostart':
+      return autostart(target, otherPorts());
     case 'phone':
       return phone(values.url, values.off, portOf('port'));
     case 'pair': {
@@ -366,5 +449,7 @@ try {
 } catch (error) {
   const usage = String((error as NodeJS.ErrnoException).code).startsWith('ERR_PARSE_ARGS');
   console.error(error instanceof PeekError || usage ? (error as Error).message : error);
+  // The one that started this in the background shows it.
+  if (process.connected) process.send!((error as Error).message);
   process.exitCode = 1;
 }

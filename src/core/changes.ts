@@ -33,7 +33,15 @@ export interface ChangeSummary {
   client: string;
   /** The id of the first change of its session. Empty for changes of older versions. */
   session: string;
-  files: { path: string; is_new: boolean; added: number; removed: number }[];
+  /** `root` is a real path, so it is for the user's pages only. */
+  files: { path: string; root: string; is_new: boolean; added: number; removed: number }[];
+}
+
+/** A shared folder with what happened in it. Without a folder, it holds what still waits for folders that are no longer shared. */
+export interface Project {
+  folder: Folder | null;
+  waiting: ChangeSummary[];
+  last: ChangeSummary | undefined;
 }
 
 export interface FileProposal {
@@ -51,7 +59,7 @@ const MAX_DIFF_LINES = 20_000;
 const MAX_DIFF_CHARS = 2_000_000;
 export const EXPIRES_MS = 24 * 60 * 60 * 1000;
 const HISTORY_MS = 30 * EXPIRES_MS;
-/** Chats do not say which conversation a change is from. Changes of one app belong together until it pauses for this long. */
+/** Chats do not say which conversation a change is from. Changes of one app in one project belong together until it pauses for this long. */
 const SESSION_PAUSE_MS = 60 * 60 * 1000;
 
 /** Applies edits that all refer to the text as it was read, so their order does not matter. */
@@ -135,7 +143,7 @@ export function propose(store: Store, title: string, proposals: FileProposal[], 
     const { waiting } = store.db.prepare("SELECT count(*) AS waiting FROM changes WHERE status = 'pending'").get() as { waiting: number };
     if (waiting >= MAX_PENDING) throw new PeekError(`${waiting} changes are already waiting. Ask the user to review them, or discard some.`);
     const now = Date.now();
-    const last = store.db.prepare("SELECT session FROM changes WHERE client = ? AND session <> '' AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(client, now - SESSION_PAUSE_MS);
+    const last = store.db.prepare("SELECT session FROM changes JOIN change_files AS f ON f.change_id = id AND f.n = 0 WHERE client = ? AND f.root = ? AND session <> '' AND created_at > ? ORDER BY created_at DESC, changes.rowid DESC LIMIT 1").get(client, files[0]!.root, now - SESSION_PAUSE_MS);
     store.db.prepare("INSERT INTO changes (id, title, status, created_at, client, session) VALUES (?, ?, 'pending', ?, ?, ?)").run(id, title, now, client, (last?.session as string | undefined) ?? id);
     const insert = store.db.prepare('INSERT INTO change_files (change_id, n, path, root, old, new, added, removed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     files.forEach((f, n) => insert.run(id, n, f.path, f.root, f.old, f.next, f.added, f.removed));
@@ -153,7 +161,7 @@ export function tidy({ db }: Store): void {
 }
 
 function withFiles({ db }: Store, rows: unknown[]): ChangeSummary[] {
-  const files = db.prepare('SELECT path, old IS NULL AS is_new, added, removed FROM change_files WHERE change_id = ? ORDER BY n');
+  const files = db.prepare('SELECT path, root, old IS NULL AS is_new, added, removed FROM change_files WHERE change_id = ? ORDER BY n');
   return (rows as Omit<ChangeSummary, 'files'>[]).map((row) => ({
     ...row,
     files: (files.all(row.id) as unknown as ChangeSummary['files']).map((f) => ({ ...f, is_new: Boolean(f.is_new) })),
@@ -172,10 +180,28 @@ export function listWaiting(store: Store): ChangeSummary[] {
   return withFiles(store, store.db.prepare("SELECT * FROM changes WHERE status IN ('pending', 'applying', 'undoing') ORDER BY created_at").all());
 }
 
-export function listHistory(store: Store, offset: number, limit: number): ChangeSummary[] {
+/** What was decided, the latest first. `root` is the folder of one project. */
+export function listHistory(store: Store, offset: number, limit: number, root: string | null = null): ChangeSummary[] {
   tidy(store);
-  const rows = store.db.prepare("SELECT * FROM changes WHERE status NOT IN ('pending', 'applying', 'undoing') ORDER BY closed_at DESC, id LIMIT ? OFFSET ?");
-  return withFiles(store, rows.all(limit, offset));
+  const rows = store.db.prepare(
+    `SELECT * FROM changes WHERE status NOT IN ('pending', 'applying', 'undoing') AND (?1 IS NULL OR id IN (SELECT change_id FROM change_files WHERE root = ?1))
+     ORDER BY closed_at DESC, id LIMIT ?2 OFFSET ?3`,
+  );
+  return withFiles(store, rows.all(root, limit, offset));
+}
+
+/** Every project once: those that wait for the user first, then by their last change. */
+export function listProjects(store: Store): Project[] {
+  const waiting = listWaiting(store);
+  const folders = listFolders(store);
+  const projects: Project[] = folders.map((folder) => ({
+    folder,
+    waiting: waiting.filter((c) => c.files.some((f) => f.root === folder.path)),
+    last: listHistory(store, 0, 1, folder.path)[0],
+  }));
+  const lost = waiting.filter((c) => !c.files.some((f) => folders.some(({ path }) => path === f.root)));
+  if (lost.length > 0) projects.push({ folder: null, waiting: lost, last: undefined });
+  return projects.sort((a, b) => Number(b.waiting.length > 0) - Number(a.waiting.length > 0) || (b.last?.closed_at ?? 0) - (a.last?.closed_at ?? 0));
 }
 
 /** All changes of one session, the latest decision first, which is also the order in which they can be undone. */

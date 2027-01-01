@@ -136,6 +136,18 @@ What the first try from claude.ai changed (1 January 2027):
 - **The search and single-file tools name the better tool for a whole project.** Asked to look at a whole project, claude.ai searched and then read three files one by one. With the hint, it started with the map.
 - **Every map says that it shows names only.** claude.ai then explained each file from the map alone, without opening one. A wrong explanation is worse than a slow one.
 
+## Projects, names and running without a terminal (1 January 2027, asked for by the user)
+
+- **The first page is grouped by project, and each project has a page of its own** with what waits, its history and its settings. Before, one list mixed all projects, and the same page also listed folders, apps and the latest decisions. Those now live where they are needed. A change that touches two projects is shown in both and says so.
+- **What waits in a folder that is no longer shared stays on the first page**, under "No longer shared". It would otherwise never be found again.
+- **Changes that belong together are now those of one AI in one project.** With two projects open in the same chat website, one undo button would have reached into both.
+- **The name of an app on this computer is what it says about itself.** It follows a colon (`ai: claude-code`), and a website never gets one, so an app cannot pass as `ai at claude.ai`. In the 2026 protocol an app sends its name with each request, and over stdio the SDK does not copy it to `getClientVersion()`, so it is read from the request.
+- **Pause is one value in the database that every tool looks up**, so it also counts for apps over stdio, which run in processes of their own. Disconnecting would have needed a new pairing code for each website afterwards.
+- **Autostart is an entry in the Run key of the user**, not a scheduled task or a script in the startup folder. It needs no administrator, Windows shows it under Startup apps, and nothing else has to be installed. Cost: a console window flashes for about a second. It is refused when `PEEKFILE_HOME` is set, because Windows would start PeekFile without it.
+- **`peekfile stop` leaves a mark in the database**, and the running processes end when they see it. Ending a process by its number could hit another program that got the number later.
+- **In the background nothing is printed**, so no sign-in link can end up in a log file. Errors at the start are passed to the command that started it.
+- **The first page refreshes every 10 seconds instead of 3**, and every 30 while something waits. A page that jumps while you read it was part of the complaint.
+
 ## Fixed defects of 0.1
 
 An independent review on 31 December 2026 found 12 defects. All are fixed, each with a test where a test can show it, and the reviewer's own scripts no longer reproduce them. What the fixes changed for users:

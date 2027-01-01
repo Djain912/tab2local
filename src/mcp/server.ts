@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createRequestStateCodec, inputRequired, type InputRequiredResult, McpServer, type ServerContext } from '@modelcontextprotocol/server';
+import { CLIENT_INFO_META_KEY, createRequestStateCodec, type Implementation, inputRequired, type InputRequiredResult, McpServer, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { audit } from '../core/audit.ts';
 import { type ChangeSummary, closePending, EXPIRES_MS, getChange, MAX_FILES, propose, type Status } from '../core/changes.ts';
-import { listFolders } from '../core/folders.ts';
+import { isPaused, listFolders } from '../core/folders.ts';
 import { PeekError } from '../core/pathguard.ts';
 import { getPhone } from '../core/phone.ts';
 import { projectMap } from '../core/map.ts';
@@ -48,6 +48,15 @@ export function createServer(store: Store, { by = 'ai', scopes = ['files:read', 
     { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } }, requestState: { verify: reviewState.verify } },
   );
 
+  /** A chat website was checked when it signed in. A program on this computer only says who it is, which a colon marks. */
+  const who = (ctx: ServerContext) => {
+    if (/^ai at (?!127\.)[\w-]+\./.test(by)) return by;
+    // Newer apps say it with each request, older ones once when they connect.
+    const envelope = ctx.mcpReq.envelope as { [CLIENT_INFO_META_KEY]?: Implementation } | undefined;
+    const name = (envelope?.[CLIENT_INFO_META_KEY] ?? server.server.getClientVersion())?.name.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 40);
+    return name ? `${by}: ${name}` : by;
+  };
+
   /** Each block of the result is sent as is when it is text, and as JSON otherwise. */
   function tool<S extends z.ZodObject>(
     name: string,
@@ -56,8 +65,9 @@ export function createServer(store: Store, { by = 'ai', scopes = ['files:read', 
   ) {
     if (!scopes.includes(about.needs)) return;
     const handle = async (args: z.infer<S>, ctx: ServerContext) => {
-      const log = (result: string) => audit(store.dir, { by, action: name, on: about.on(args), result });
+      const log = (result: string) => audit(store.dir, { by: who(ctx), action: name, on: about.on(args), result });
       try {
+        if (isPaused(store)) throw new PeekError('The user paused PeekFile. No AI can read or propose anything until they press Resume on its review page. Tell them, and do not try again before they say so.');
         const blocks = await run(args, ctx);
         log('ok');
         if (!Array.isArray(blocks)) return blocks;
@@ -252,7 +262,7 @@ export function createServer(store: Store, { by = 'ai', scopes = ['files:read', 
       // An app that showed the link calls again with the same proposal. It must not become a second one.
       const shown = ctx.mcpReq.requestState<string>();
       if (shown) return [describe(getChange(store, shown))];
-      let change = propose(store, a.title, a.files, by);
+      let change = propose(store, a.title, a.files, who(ctx));
       for (let i = 0; i < 12 && (goesByItself(change) || change.status === 'applying'); i++) {
         await sleep(250);
         change = getChange(store, change.id);

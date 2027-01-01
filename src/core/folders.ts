@@ -2,7 +2,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { badName, type Folder, isInside, PeekError } from './pathguard.ts';
-import type { Store } from './store.ts';
+import { getMeta, type Store } from './store.ts';
 
 /** A folder of this computer that the user looks at, to share it. */
 export interface Place {
@@ -18,6 +18,9 @@ export type Access = 'read' | 'ask' | 'auto';
 export const ACCESS: Access[] = ['read', 'ask', 'auto'];
 
 export const accessOf = (folder: Folder): Access => (folder.mode === 'read' ? 'read' : folder.auto ? 'auto' : 'ask');
+
+/** While this is on, no AI gets anything from PeekFile. Only core/auto turns it on and off. */
+export const isPaused = (store: Store): boolean => getMeta(store, 'paused') === 'yes';
 
 export function listFolders({ db }: Store): Folder[] {
   return db.prepare('SELECT alias, path, mode, auto FROM folders ORDER BY alias').all() as unknown as Folder[];

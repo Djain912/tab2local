@@ -6,7 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getChange, listWaiting, propose } from '../src/core/changes.ts';
 import { setAccess, setAuto } from '../src/core/auto.ts';
-import { accessOf, listFolders, shareFolder } from '../src/core/folders.ts';
+import { accessOf, isPaused, listFolders, shareFolder } from '../src/core/folders.ts';
 import { createPin, forgetPhone, getPhone } from '../src/core/phone.ts';
 import { openStore, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
@@ -162,7 +162,14 @@ describe('the link in the chat', () => {
 test('the phone can take rights away from the AI, but not give any', async () => {
   const cookie = cookieOf(await signIn());
   const token = /name="token" value="([^"]+)"/.exec((await ask('/folder/notes', undefined, { cookie })).body)![1]!;
-  expect((await ask('/folder/notes', undefined, { cookie })).body).toMatch(/value="auto" disabled/);
+  expect((await ask('/folder/notes/settings', undefined, { cookie })).body).toMatch(/value="auto" disabled/);
+  expect((await ask('/pause', { paused: 'yes', token }, { cookie })).status).toBe(303);
+  expect(isPaused(store)).toBe(true);
+  const paused = (await ask('/', undefined, { cookie })).body;
+  expect(paused).toContain('You can only resume at the computer.');
+  expect(paused).not.toContain('action="/pause"');
+  expect((await ask('/pause', { paused: 'no', token }, { cookie })).status).toBe(403);
+  expect(isPaused(store)).toBe(true);
   expect((await ask('/folder/notes/access', { access: 'auto', token }, { cookie })).status).toBe(403);
   expect(listFolders(store)[0]!.auto).toBe(0);
   setAuto(store, 'notes', true);

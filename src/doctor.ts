@@ -3,7 +3,7 @@ import { Resolver } from 'node:dns/promises';
 import { request } from 'node:https';
 import type { TLSSocket } from 'node:tls';
 import { listApps } from './auth/apps.ts';
-import { listFolders } from './core/folders.ts';
+import { isPaused, listFolders } from './core/folders.ts';
 import { getPhone } from './core/phone.ts';
 import { getMeta, type Store } from './core/store.ts';
 
@@ -78,6 +78,7 @@ export async function diagnose(store: Store, publicPort: number, reviewUrl: stri
   const apps = listApps(store);
   return [
     ['ok', `Node.js ${process.versions.node}, data in ${store.dir}`],
+    ...(isPaused(store) ? [['off', 'You paused PeekFile, so no AI can use it. To go on, press Resume on the review page'] as Result] : []),
     ...(folders.length > 0 ? folders : [['off', 'No folder is shared. To share one: peekfile share <folder>'] as Result]),
     reviewUrl ? ['ok', `The review page runs at ${reviewUrl}`] : ['off', 'The review page does not run. To open it: peekfile review'],
     publicUrl ? await checkPublic(publicUrl, publicPort) : ['off', 'Chat websites are not set up. To do that: peekfile start'],

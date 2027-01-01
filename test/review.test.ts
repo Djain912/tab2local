@@ -8,7 +8,7 @@ import { Storage } from '../src/auth/storage.ts';
 import { approve } from '../src/core/apply.ts';
 import { changeFiles, changeHash, closePending, getChange, listWaiting, propose } from '../src/core/changes.ts';
 import { usePairingCode } from '../src/auth/pairing.ts';
-import { accessOf, listFolders, shareFolder, unshareFolder } from '../src/core/folders.ts';
+import { accessOf, isPaused, listFolders, shareFolder, unshareFolder } from '../src/core/folders.ts';
 import { saveOutput, startRun } from '../src/core/runs.ts';
 import { openStore, setMeta, type Store } from '../src/core/store.ts';
 import { sha256 } from '../src/core/text.ts';
@@ -211,7 +211,7 @@ test('unknown pages and ids', async () => {
 
 test('history has pages, and the waiting list refreshes itself, slowly while there is something to read', async () => {
   for (const c of listWaiting(store)) store.db.prepare("UPDATE changes SET status = 'rejected', closed_at = 5 + ? WHERE id = ?").run(Date.now(), c.id);
-  expect((await get('/')).body).toContain('http-equiv="refresh" content="3"');
+  expect((await get('/')).body).toContain('http-equiv="refresh" content="10"');
   const { id } = proposal();
   expect((await get('/')).body).toContain('http-equiv="refresh" content="30"');
   expect((await get(`/change/${id}`)).body).not.toContain('http-equiv="refresh"');
@@ -226,7 +226,7 @@ test('history has pages, and the waiting list refreshes itself, slowly while the
   expect(getChange(store, id).status).toBe('pending');
 });
 
-test('the Apps page makes pairing codes and disconnects one app', async () => {
+test('the AI apps page makes pairing codes and disconnects one app', async () => {
   const connect = async (id: string, name: string) => {
     await new Storage('Client', store.db).upsert(id, { client_id: id, client_name: name, redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] });
     await new Storage('Grant', store.db).upsert(`${id}-grant`, { clientId: id }, 3600);
@@ -238,6 +238,7 @@ test('the Apps page makes pairing codes and disconnects one app', async () => {
   await connect('two', 'Two');
   const { body } = await get('/apps');
   expect(body).toContain('&lt;b&gt;One');
+  expect(body).toContain('<span class="title">Claude</span>');
   expect(body).toContain('https://pc.example.ts.net/mcp');
   const token = /name="token" value="([^"]+)"/.exec(body)![1]!;
 
@@ -255,21 +256,106 @@ test('the Apps page makes pairing codes and disconnects one app', async () => {
   expect((await post('/apps/other', { token })).status).toBe(405);
 });
 
-test('the first page also shows shared folders, chat websites and the latest decisions', async () => {
-  const other = path.join(path.dirname(root), 'read-only & more');
-  mkdirSync(other);
-  shareFolder(store, other, 'plans', 'read');
-  const { id } = proposal('new\n', '<b>Recent</b>');
-  closePending(store, id, 'rejected');
-  await new Storage('Client', store.db).upsert('home', { client_id: 'home', client_name: 'x', redirect_uris: ['https://chatgpt.com/cb'] });
-  await new Storage('Grant', store.db).upsert('home-grant', { clientId: 'home' }, 3600);
-  await new Storage('RefreshToken', store.db).upsert('home-token', { clientId: 'home', grantId: 'home-grant', iat: Math.floor(Date.now() / 1000) }, 3600);
+describe('two projects and several AIs', () => {
+  let app: string;
+  const add = (title: string, by: string, ...paths: string[]) => propose(store, title, paths.map((file) => ({ path: file, base_sha256: null, content: 'x\n' })), by).id;
+  const applied = (id: string) => (approve(store, id, changeHash(changeFiles(store, id))), id);
+  /** The part of the first page that belongs to one project. */
+  const block = (body: string, name: string) => body.split('<section class="project">').find((part) => part.includes(`<h2><a href="/folder/${name}">`)) ?? '';
 
-  const { body } = await get('/');
-  expect(body).toMatch(/<b>notes<\/b>[\s\S]*?Asks you before each change[\s\S]*?<b>plans<\/b>[\s\S]*?Read only/);
-  expect(body).toContain('read-only &amp; more');
-  expect(body).toContain('<b>chatgpt.com</b>');
-  expect(body).toMatch(new RegExp(`href="/change/${id}">&lt;b&gt;Recent&lt;/b&gt;</a>[\\s\\S]*?Rejected`));
+  beforeAll(() => {
+    app = path.join(path.dirname(root), 'app & more');
+    mkdirSync(app);
+    const plans = path.join(path.dirname(root), 'plans');
+    mkdirSync(plans);
+    shareFolder(store, app, 'app', 'propose');
+    shareFolder(store, plans, 'plans', 'read');
+    for (const { id } of listWaiting(store)) closePending(store, id, 'discarded');
+  });
+  // Or the changes of later tests would join these sessions.
+  afterAll(() => void store.db.exec("UPDATE changes SET client = 'earlier'"));
+
+  test('each project shows only its own changes, and who made them', async () => {
+    const inNotes = add('<b>For notes</b>', 'ai at claude.ai', 'notes/p1.md');
+    const inApp = add('For app', 'ai at chatgpt.com', 'app/src/p1.ts');
+    const inBoth = add('For both', 'ai: claude-code', 'app/p2.ts', 'notes/p2.md');
+    const home = (await get('/')).body;
+    expect(home).toContain('<h1>3 changes wait for you</h1>');
+    expect(block(home, 'notes')).toMatch(new RegExp(`/change/${inNotes}">&lt;b&gt;For notes&lt;/b&gt;</a><div class="path">p1\\.md[\\s\\S]*?<b>Claude</b>`));
+    expect(block(home, 'notes')).not.toContain('For app');
+    expect(block(home, 'app')).toMatch(/For app<\/a><div class="path">src\/p1\.ts[\s\S]*?<b>ChatGPT<\/b>/);
+    expect(block(home, 'app')).toMatch(/For both<\/a><div class="path">p2\.ts <i>new<\/i> <i>also changes notes<\/i>[\s\S]*?<b>Claude Code<\/b>/);
+    expect(home).toMatch(/Other projects[\s\S]*href="\/folder\/plans"><span class="to">plans<\/span><\/a>[\s\S]*No changes yet[\s\S]*Read only/);
+
+    applied(inNotes);
+    applied(inApp);
+    closePending(store, inBoth, 'rejected');
+    const notes = (await get('/folder/notes')).body;
+    expect(notes).toContain('Nothing is waiting in this project.');
+    expect(notes).toMatch(new RegExp(`/change/${inNotes}"[\\s\\S]*?<b>Claude</b> <span><strong class="applied">Applied`));
+    expect(notes).toContain('For both');
+    expect(notes).not.toContain('For app');
+    expect((await get('/folder/app')).body).not.toContain('For notes');
+    expect((await get('/history')).body).toMatch(/app\/p2\.ts[\s\S]*app\/src\/p1\.ts[\s\S]*notes\/p1\.md/);
+    const change = (await get(`/change/${inApp}`)).body;
+    expect(change).toContain('<p class="crumb"><a href="/folder/app">app</a></p>');
+    expect(change).toContain('Proposed by <b>ChatGPT</b>. <strong class="applied">Applied</strong>');
+  });
+
+  test('undoing together stays inside one project', async () => {
+    const by = 'ai at grok.com';
+    const first = applied(add('One', by, 'app/u1.ts'));
+    applied(add('Elsewhere', by, 'notes/u2.md'));
+    applied(add('Two', by, 'app/u3.ts'));
+    const { session } = getChange(store, first);
+    expect((await get('/folder/app')).body).toContain(`<a href="/session/${session}">Undo the last 2 by Grok</a>`);
+    const { body } = await get(`/session/${session}`);
+    expect(body).not.toContain('Elsewhere');
+    expect((await post(`/session/${session}/undo`, hiddenOf(body))).status).toBe(303);
+    expect([existsSync(path.join(app, 'u1.ts')), existsSync(path.join(app, 'u3.ts')), existsSync(path.join(root, 'u2.md'))]).toEqual([false, false, true]);
+  });
+
+  test('a project has pages, and one that is no longer shared keeps what waits in sight', async () => {
+    const insert = store.db.prepare("INSERT INTO changes (id, title, status, created_at, closed_at, client) VALUES (?, 'x', 'rejected', ?, ?, 'ai at claude.ai')");
+    const file = store.db.prepare("INSERT INTO change_files (change_id, n, path, root, new, added, removed) VALUES (?, 0, 'app/x', ?, x'', 1, 0)");
+    for (let i = 0; i < 60; i++) {
+      insert.run(`app${i}`, Date.now(), Date.now() - 5000);
+      file.run(`app${i}`, app);
+    }
+    expect((await get('/folder/app')).body).toContain('href="/folder/app?from=50">Older');
+    const second = (await get('/folder/app?from=50')).body;
+    expect(second).toContain('href="/folder/app">Newer');
+    expect(second).not.toContain('Waiting for you');
+    const next = add('Next of app', 'ai at claude.ai', 'app/n.ts');
+    const before = add('Older, but of notes', 'ai at claude.ai', 'notes/n.md');
+    store.db.prepare('UPDATE changes SET created_at = created_at - 1000 WHERE id = ?').run(before);
+    const done = applied(add('Done', 'ai at claude.ai', 'app/done.ts'));
+    expect((await get(`/change/${done}`)).body, 'stay in this project').toContain(`<a href="/change/${next}">Review the next one (2 waiting)`);
+
+    unshareFolder(store, 'app');
+    const home = (await get('/')).body;
+    expect(home).toMatch(/<h2>No longer shared<\/h2>[\s\S]*?Next of app<\/a><div class="path">app\/n\.ts/);
+    expect((await get(`/change/${next}`)).body).toContain('<p class="crumb">app</p>');
+    for (const id of [next, before]) closePending(store, id, 'discarded');
+  });
+});
+
+test('every AI is cut off and let back in with one button', async () => {
+  const { token } = hiddenOf((await get('/folder/notes')).body);
+  const press = (paused: string, headers = {}) => post('/pause', { token: token!, paused }, { referer: `${origin}/folder/notes/settings`, ...headers });
+  expect((await press('yes', { origin: 'https://evil.example' })).status).toBe(403);
+  expect((await press('yes', { cookie: '' })).status).toBe(401);
+  expect((await post('/pause', { token: 'x', paused: 'yes' })).status).toBe(403);
+  expect((await get('/pause?paused=yes')).status).toBe(405);
+  expect((await press('maybe')).status).toBe(400);
+  expect(isPaused(store)).toBe(false);
+  expect((await get('/')).body).toContain('Pause all AI');
+
+  expect(await press('yes')).toMatchObject({ status: 303, headers: { location: '/folder/notes/settings' } });
+  expect(isPaused(store)).toBe(true);
+  for (const url of ['/', '/folder/notes', '/apps', '/history']) expect((await get(url)).body, url).toMatch(/<strong>Paused\.<\/strong>[\s\S]*>Resume<\/button>/);
+  expect((await press('no')).status).toBe(303);
+  expect(isPaused(store)).toBe(false);
 });
 
 test('a change to several files starts with links to each of them', async () => {
@@ -282,8 +368,8 @@ test('a change to several files starts with links to each of them', async () => 
   expect((await get(`/change/${proposal().id}`)).body).not.toContain('href="#f0"');
 });
 
-test('automatic approval is switched on its folder page, and only from there', async () => {
-  const token = /name="token" value="([^"]+)"/.exec((await get('/folder/notes')).body)![1]!;
+test('automatic approval is switched in the settings of a project, and only from there', async () => {
+  const token = /name="token" value="([^"]+)"/.exec((await get('/folder/notes/settings')).body)![1]!;
   const isOn = () => Boolean(listFolders(store).find((f) => f.alias === 'notes')!.auto);
   expect((await post('/folder/notes/access', { access: 'auto', token: 'x' })).status).toBe(403);
   expect((await post('/folder/notes/access', { access: 'auto', token }, { origin: 'https://evil.example' })).status).toBe(403);
@@ -292,8 +378,8 @@ test('automatic approval is switched on its folder page, and only from there', a
   expect((await post('/folder/nope/access', { access: 'auto', token })).status).toBe(404);
   expect(isOn()).toBe(false);
 
-  expect(await post('/folder/notes/access', { access: 'auto', token })).toMatchObject({ status: 303, headers: { location: '/' } });
-  expect((await get('/')).body).toContain('Applies changes automatically');
+  expect(await post('/folder/notes/access', { access: 'auto', token })).toMatchObject({ status: 303, headers: { location: '/folder/notes' } });
+  expect((await get('/folder/notes')).body).toContain('Applies changes automatically');
   const { id, read } = proposal('new\n');
   await expect.poll(() => getChange(store, id).status, { timeout: 5000 }).toBe('applied');
   expect(read()).toBe('new\n');
@@ -309,8 +395,8 @@ test('automatic approval is switched on its folder page, and only from there', a
   expect(isOn()).toBe(false);
 });
 
-test('what the AI may do is changed on the folder page, step by step', async () => {
-  const { body } = await get('/folder/plans');
+test('what the AI may do is changed in the settings, step by step', async () => {
+  const { body } = await get('/folder/plans/settings');
   expect(body).toMatch(/value="read" checked/);
   const token = /name="token" value="([^"]+)"/.exec(body)![1]!;
   const access = () => accessOf(listFolders(store).find((f) => f.alias === 'plans')!);
@@ -321,7 +407,7 @@ test('what the AI may do is changed on the folder page, step by step', async () 
   expect((await post('/folder/plans/access', { access: 'all', token })).status).toBe(400);
   expect((await post('/folder/plans/access', { token })).status).toBe(400);
   expect(access()).toBe('read');
-  for (const url of ['/folder', '/folder/', '/folder/nope', '/folder/notes/x']) expect((await get(url)).status, url).toBe(404);
+  for (const url of ['/folder', '/folder/', '/folder/nope', '/folder/nope/settings', '/folder/notes/x', '/folder/notes/settings/x']) expect((await get(url)).status, url).toBe(404);
 });
 
 test('a folder is picked, shared and removed on the page', async () => {
@@ -373,15 +459,15 @@ test('the folder page says why a place cannot be shared, and never contacts anot
   for (const bad of ['projects', '../x', path.join(root, 'nope'), path.join(root, 'nope\0')]) expect((await get(`/share?at=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
 });
 
-test('test results are listed on the folder page and can be deleted', async () => {
+test('test results are listed in the settings and can be deleted', async () => {
   const folder = listFolders(store).find((f) => f.alias === 'notes')!;
   const id = startRun(store, folder, 'npm test -- <x>');
   saveOutput(store, id, folder, 'out\n', 2);
-  const { body } = await get('/folder/notes');
+  const { body } = await get('/folder/notes/settings');
   expect(body).toContain('npm test -- &lt;x&gt;');
   expect(body).toContain('Failed with exit code 2');
   await post('/folder/notes/forget', { token: /name="token" value="([^"]+)"/.exec(body)![1]! });
-  expect((await get('/folder/notes')).body).toContain('peekfile run npm test');
+  expect((await get('/folder/notes/settings')).body).toContain('peekfile run npm test');
 });
 
 test('the theme is kept in a cookie and leads back to the same page', async () => {
@@ -440,8 +526,8 @@ test('a whole session is undone at once, and what cannot be undone is named', as
   expect([first, getChange(store, waiting).session]).toEqual([session, session]);
   expect(getChange(store, other).session).toBe(other);
 
-  expect((await get('/history')).body).toMatch(new RegExp(`Session with claude\\.ai</h2><a href="/session/${session}">Undo 4 together`));
-  expect((await get(`/change/${first}`)).body).toContain(`<a href="/session/${session}">Undo 4 changes of this session</a>`);
+  expect((await get('/history')).body).toContain('<b>Claude</b>');
+  expect((await get(`/change/${first}`)).body).toContain(`<a href="/session/${session}">Undo 4 changes by Claude</a>`);
   expect((await get(`/change/${other}`)).body).not.toContain('/session/');
   const { body } = await get(`/session/${session}`);
   expect(body).toContain('Undo 4 changes</button>');

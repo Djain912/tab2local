@@ -50,7 +50,7 @@ test('propose in one process, approve in another, undo from the terminal', async
 
     const log = readFileSync(path.join(base, 'data', 'audit.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     expect(log).toContainEqual(expect.objectContaining({ by: 'user', action: 'approve', on: [change_id, 'notes/new/idea.md'], result: 'applied' }));
-    expect(log).toContainEqual(expect.objectContaining({ by: 'ai', action: 'read_file', on: ['notes/.env'], result: 'refused' }));
+    expect(log).toContainEqual(expect.objectContaining({ by: 'ai: test', action: 'read_file', on: ['notes/.env'], result: 'refused' }));
     expect(JSON.stringify(log)).not.toContain('milk');
   } finally {
     // Windows holds the test folder until the process is gone.

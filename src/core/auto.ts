@@ -6,10 +6,10 @@ import { approve } from './apply.ts';
 import { audit } from './audit.ts';
 import { changeFiles, changeHash, getChange } from './changes.ts';
 import { diffFiles } from './diff.ts';
-import type { Access } from './folders.ts';
+import { type Access, isPaused } from './folders.ts';
 import { PeekError } from './pathguard.ts';
 import { mustAsk } from './risks.ts';
-import { type Store, transaction } from './store.ts';
+import { setMeta, type Store, transaction } from './store.ts';
 
 /** While a comparison runs, the review page does not answer. After this long, every line counts as new, which only makes the check stricter. */
 const CHECK_MS = 200;
@@ -39,8 +39,11 @@ export function setAccess(store: Store, alias: string, access: Access): void {
   }
 }
 
+export const setPaused = (store: Store, on: boolean): void => setMeta(store, 'paused', on ? 'yes' : 'no');
+
 /** Tries the oldest new change, once. Only one, so that the review page can answer in between, also to turn this off. A note says why one was left for the user, and a change with a note is not tried again. */
 export function applyAutomatic(store: Store): void {
+  if (isPaused(store)) return;
   const row = store.db
     .prepare(
       `SELECT id FROM changes WHERE status = 'pending' AND note = '' AND NOT EXISTS (

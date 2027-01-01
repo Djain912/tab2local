@@ -4,6 +4,9 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { setPaused } from '../src/core/auto.ts';
+import { getChange } from '../src/core/changes.ts';
+import { openStore } from '../src/core/store.ts';
 import { write } from './helpers.ts';
 import { CLI, sandbox } from './sandbox.ts';
 
@@ -34,6 +37,31 @@ describe.each(['legacy', 'auto'] as const)('the AI side over stdio, %s protocol'
       ['read_files', true], ['read_command_output', true], ['propose_changes', false], ['get_change', true], ['discard_change', false],
     ]);
     for (const t of tools) expect(t.annotations).toMatchObject({ destructiveHint: false, openWorldHint: false });
+  });
+
+  test('a change names the program that made it, and a pause stops every tool', async () => {
+    const store = openStore(env.PEEKFILE_HOME!);
+    try {
+      const made = await call('propose_changes', { title: 'Who', files: [{ path: 'notes/who.md', base_sha256: null, content: 'x\n' }] });
+      const { change_id } = made.json();
+      expect(getChange(store, change_id).client).toBe('ai: test');
+      expect(made.text.join(), 'no path of this computer').not.toContain(path.basename(base));
+
+      setPaused(store, true);
+      const calls: [string, Record<string, unknown>][] = [
+        ['list_folders', {}], ['project_map', { folder: 'notes' }], ['list_directory', { path: 'notes' }], ['search_files', { folder: 'notes', query: 'milk', by: 'content' }],
+        ['read_file', { path: 'notes/todo.md' }], ['read_files', { paths: ['notes/todo.md'] }], ['read_command_output', {}],
+        ['propose_changes', { title: 'No', files: [{ path: 'notes/no.md', base_sha256: null, content: 'x\n' }] }], ['get_change', { change_id }], ['discard_change', { change_id }],
+      ];
+      expect(calls.map(([name]) => name).sort()).toEqual((await client.listTools()).tools.map((t) => t.name).sort());
+      for (const [name, args] of calls) expect(await call(name, args), name).toMatchObject({ error: true, text: [expect.stringContaining('The user paused PeekFile')] });
+      expect(getChange(store, change_id).status).toBe('pending');
+      setPaused(store, false);
+      expect((await call('discard_change', { change_id })).json().status).toBe('discarded');
+    } finally {
+      setPaused(store, false);
+      store.db.close();
+    }
   });
 
   test('reads, proposes, waits, and learns the outcome', async () => {

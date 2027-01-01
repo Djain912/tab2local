@@ -198,7 +198,7 @@ test('hostile files cannot block or flood an answer', async () => {
   expect(text.length).toBeLessThan(2000);
   expect(text).toMatch(/long\.js 2 lines: a{80}, next/);
 
-  expect((await projectMap(folders, 'notes/deep')).text).toContain('d1499/ not opened: 0 files');
+  expect((await projectMap(folders, 'notes/deep', 60_000)).text, 'with time enough, also on a busy computer').toContain('d1499/ not opened: 0 files');
   clearInterval(timer);
   expect(longest, 'longest time in which nobody else is served').toBeLessThan(700);
 }, 60_000);

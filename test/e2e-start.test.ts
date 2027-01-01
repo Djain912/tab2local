@@ -60,3 +60,26 @@ test('start, pair, use and revoke, each from its own process', async () => {
   }
   await expect.poll(() => isUp('http://127.0.0.1:18767/health'), { timeout: 10_000, message: 'the review page stops with it' }).toBe(false);
 }, 90_000);
+
+test('runs without a terminal until it is told to stop', async () => {
+  const ports = ['--public-port', '18769', '--port', '18770'];
+  const url = 'http://127.0.0.1:18769';
+  const ups = () => Promise.all([isUp(`${url}/health`), isUp('http://127.0.0.1:18770/health')]);
+  expect(cli('stop')).toMatchObject({ status: 0, stdout: expect.stringContaining('was not running') });
+  try {
+    expect(cli('start', '--background', '--url', url, ...ports)).toMatchObject({ status: 0, stdout: expect.stringContaining('runs in the background'), stderr: '' });
+    await expect.poll(ups, { timeout: 20_000 }).toEqual([true, true]);
+    expect(cli('start', '--background', ...ports), 'the reason of the hidden process is shown').toMatchObject({ status: 1, stderr: expect.stringContaining('already running') });
+    expect(await ups()).toEqual([true, true]);
+  } finally {
+    expect(cli('stop')).toMatchObject({ status: 0, stdout: expect.stringContaining('PeekFile has stopped') });
+  }
+  await expect.poll(ups, { timeout: 10_000 }).toEqual([false, false]);
+}, 90_000);
+
+// Never with "on" or "off" and a real data folder: that would change the startup apps of this computer.
+test.runIf(process.platform === 'win32')('starting with Windows is refused where it could not work', () => {
+  expect(cli('autostart', 'on')).toMatchObject({ status: 1, stderr: expect.stringContaining('PEEKFILE_HOME is set') });
+  expect(cli('autostart', 'maybe')).toMatchObject({ status: 1, stderr: expect.stringContaining('Usage') });
+  expect(cli('autostart')).toMatchObject({ status: 0, stdout: expect.stringMatching(/start/) });
+});

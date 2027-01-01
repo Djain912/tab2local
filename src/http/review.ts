@@ -5,23 +5,22 @@ import { listApps, revokeApps } from '../auth/apps.ts';
 import { createPairingCode } from '../auth/pairing.ts';
 import { approve, giveUp, recover, undo, undoSession } from '../core/apply.ts';
 import { audit } from '../core/audit.ts';
-import { applyAutomatic, setAccess } from '../core/auto.ts';
-import { changeFiles, changeHash, closePending, countSessions, getChange, listHistory, listSession, listWaiting } from '../core/changes.ts';
-import { ACCESS, type Access, accessOf, checkFolder, listFolders, shareFolder, unshareFolder } from '../core/folders.ts';
+import { applyAutomatic, setAccess, setPaused } from '../core/auto.ts';
+import { changeFiles, changeHash, closePending, countSessions, getChange, listHistory, listProjects, listSession, listWaiting } from '../core/changes.ts';
+import { ACCESS, type Access, accessOf, checkFolder, isPaused, listFolders, shareFolder, unshareFolder } from '../core/folders.ts';
 import { PeekError } from '../core/pathguard.ts';
 import { getPhone, type Phone, usePin } from '../core/phone.ts';
 import { openPlace } from '../core/pick.ts';
 import { forgetRuns, listRuns } from '../core/runs.ts';
 import { getMeta, setMeta, sign, type Store } from '../core/store.ts';
 import { sha256 } from '../core/text.ts';
-import { appsPage, changePage, folderPage, historyPage, MAX_MESSAGE, messagePage, pinPage, sessionPage, sharePage, show, waitingPage } from './views.ts';
+import { appsPage, changePage, type Frame, historyPage, homePage, MAX_MESSAGE, messagePage, pinPage, projectPage, sessionPage, settingsPage, sharePage, show } from './views.ts';
 import { HttpError, readForm, STYLE } from './web.ts';
 
 export const HOST = '127.0.0.1';
 const LOGIN_MS = 2 * 60 * 1000;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const PAGE = 50;
-const RECENT = 5;
 /** Room for the longest message or path, where one character can take nine. */
 const MAX_FORM = 16_384;
 const AUTO_MS = 250;
@@ -60,7 +59,7 @@ function useLogin({ db }: Store, key: string): boolean {
 }
 
 /** The page to go back to. It comes from the browser, so anything unknown leads to the first page. */
-const pageOf = (path = '') => /^\/((change|session)\/[0-9a-f]{12}|folder\/[a-z0-9_-]{1,32}|history|apps|share)?(?=\/|$)/.exec(path)?.[0] ?? '/';
+const pageOf = (path = '') => /^\/((change|session)\/[0-9a-f]{12}|folder\/[a-z0-9_-]{1,32}(\/settings)?|history|apps|share)?(?=\/|$)/.exec(path)?.[0] ?? '/';
 
 /** What a session is signed for. A device that used the PIN is signed out by the next PIN. */
 const purpose = (phone: Phone | null) => (phone ? `phone:${phone.made}` : 'session');
@@ -113,7 +112,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
 
   const [, section = '', id = '', action, extra] = url.pathname.split('/');
   const isAction = section === 'change' && ['approve', 'reject', 'undo', 'giveup'].includes(action ?? '') && extra === undefined;
-  const isOther = ['/apps/pair', '/apps/disconnect', '/theme', '/share/add'].includes(url.pathname) || (((section === 'folder' && ['access', 'unshare', 'forget'].includes(action ?? '')) || (section === 'session' && action === 'undo')) && extra === undefined);
+  const isOther = ['/apps/pair', '/apps/disconnect', '/theme', '/pause', '/share/add'].includes(url.pathname) || (((section === 'folder' && ['access', 'unshare', 'forget'].includes(action ?? '')) || (section === 'session' && action === 'undo')) && extra === undefined);
   const isPin = phone !== null && url.pathname === '/pin';
   if (req.method !== (isAction || isOther || isPin ? 'POST' : 'GET')) throw new HttpError(405, 'That is not possible here.');
 
@@ -143,21 +142,35 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     return send(401, messagePage('Open PeekFile from your terminal', '<p>This browser is not signed in. Run this, and the page opens by itself:</p><pre>peekfile review</pre>'));
   }
 
-  if (url.pathname === '/') return send(200, waitingPage(listWaiting(store), listHistory(store, 0, RECENT), listFolders(store), listApps(store), countSessions(store), phone !== null));
   if (url.pathname === '/theme') {
     const theme = form.get('theme') ?? '';
     if (!Object.hasOwn(THEMES, theme)) throw new HttpError(400, 'There is no such theme.');
     return redirect(pageOf(URL.parse(req.headers.referer ?? '')?.pathname), { 'Set-Cookie': `peekfile_theme=${theme}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${phone ? '; Secure' : ''}` });
   }
-  if (url.pathname === '/history') {
-    const from = Math.max(0, Math.trunc(Number(url.searchParams.get('from'))) || 0);
-    const rows = listHistory(store, from, PAGE + 1);
-    const newer = from > 0 ? `/history?from=${Math.max(0, from - PAGE)}` : null;
-    return send(200, historyPage(rows.slice(0, PAGE), countSessions(store), listWaiting(store).length, newer, rows.length > PAGE ? `/history?from=${from + PAGE}` : null));
-  }
   const token = sign(store, `form:${session}`);
   if (req.method === 'POST' && !equal(form.get('token') ?? '', token)) throw new HttpError(403, 'This page is out of date. Go back, reload it and try again.');
-  const showApps = (code?: string) => send(200, appsPage(listApps(store), listWaiting(store).length, token, getMeta(store, 'public_url'), phone !== null, code));
+  const frame = (): Frame => ({ waiting: listWaiting(store).length, token, isPaused: isPaused(store), isPhone: phone !== null });
+  /** One page of a list, with the addresses of the pages around it. */
+  const readPage = (root?: string) => {
+    const from = Math.max(0, Math.trunc(Number(url.searchParams.get('from'))) || 0);
+    const rows = listHistory(store, from, PAGE + 1, root);
+    const at = (n: number) => `${url.pathname}${n > 0 ? `?from=${n}` : ''}`;
+    return { rows: rows.slice(0, PAGE), newer: from > 0 ? at(Math.max(0, from - PAGE)) : null, older: rows.length > PAGE ? at(from + PAGE) : null };
+  };
+  if (url.pathname === '/') return send(200, homePage(listProjects(store), listApps(store).length > 0, listHistory(store, 0, 1).length > 0, frame()));
+  if (url.pathname === '/history') {
+    const { rows, newer, older } = readPage();
+    return send(200, historyPage(rows, frame(), newer, older));
+  }
+  if (url.pathname === '/pause') {
+    const choice = form.get('paused');
+    if (choice !== 'yes' && choice !== 'no') throw new HttpError(400, 'There is no such choice.');
+    if (phone && choice === 'no') throw new HttpError(403, 'PeekFile is only resumed at the computer that runs it.');
+    setPaused(store, choice === 'yes');
+    audit(store.dir, { by: 'user', action: choice === 'yes' ? 'pause' : 'resume', on: [], result: 'ok' });
+    return redirect(pageOf(URL.parse(req.headers.referer ?? '')?.pathname));
+  }
+  const showApps = (code?: string) => send(200, appsPage(listApps(store), getMeta(store, 'public_url'), frame(), code));
   if (url.pathname === '/apps') return showApps();
   if (url.pathname === '/apps/pair') {
     if (phone) throw new HttpError(403, 'Pairing codes are only made on the computer that runs PeekFile.');
@@ -170,15 +183,20 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     audit(store.dir, { by: 'user', action: 'disconnect', on, result: 'ok' });
     return redirect('/apps');
   }
-  if (section === 'folder' && (action === undefined || isOther)) {
+  if (section === 'folder' && extra === undefined && (action === undefined || action === 'settings' || isOther)) {
     const folder = listFolders(store).find((f) => f.alias === id);
     if (!folder) throw new HttpError(404, 'No shared folder has this name.');
-    if (action === undefined) return send(200, folderPage(folder, listRuns(store).filter((r) => r.root === folder.path), listWaiting(store).length, token, phone !== null));
+    if (action === undefined) {
+      const { rows, newer, older } = readPage(folder.path);
+      const waiting = listWaiting(store).filter((c) => c.files.some((f) => f.root === folder.path));
+      return send(200, projectPage(folder, waiting, rows, countSessions(store), frame(), newer, older));
+    }
+    if (action === 'settings') return send(200, settingsPage(folder, listRuns(store).filter((r) => r.root === folder.path), frame()));
     const log = (what: string) => audit(store.dir, { by: 'user', action: what, on: [id], result: 'ok' });
     if (action === 'forget') {
       forgetRuns(store, folder);
       log('forget-output');
-      return redirect(`/folder/${id}`);
+      return redirect(`/folder/${id}/settings`);
     }
     if (action === 'unshare') {
       unshareFolder(store, id);
@@ -193,7 +211,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
       setAccess(store, id, access);
       log(`access-${access}`);
     }
-    return redirect('/');
+    return redirect(`/folder/${id}`);
   }
   if (section === 'share' && (action === undefined || isOther)) {
     if (phone) throw new HttpError(403, 'Folders are only shared at the computer that runs PeekFile.');
@@ -213,7 +231,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
         if (!(error instanceof PeekError)) throw error;
         refusal = error.message;
       }
-      send(problem ? 400 : 200, sharePage(place, refusal, listFolders(store), listWaiting(store).length, token, { access, name }, problem));
+      send(problem ? 400 : 200, sharePage(place, refusal, listFolders(store), { access, name }, frame(), problem));
     };
     if (!isOther) return showPicker(url.searchParams.get('at') ?? '', 'ask', '');
     const input = form.get('path') ?? '';
@@ -233,7 +251,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
     const show = (status: number, problems: string[] = []) => {
       const changes = listSession(store, id);
       if (changes.length === 0) throw new HttpError(404, 'There is no such session. Changes are forgotten after 30 days.');
-      send(status, sessionPage(id, changes, listWaiting(store).length, token, problems));
+      send(status, sessionPage(id, changes, listFolders(store), frame(), problems));
     };
     if (!isOther) return show(200);
     // Only what the page listed: a chat can have changed more since then.
@@ -246,7 +264,7 @@ function respond(store: Store, origin: string, phone: Phone | null, req: Incomin
 
   const showChange = (status: number, problem?: string) => {
     const files = changeFiles(store, id);
-    send(status, changePage(getChange(store, id), files, { token, hash: changeHash(files) }, listFolders(store), listWaiting(store), countSessions(store), problem));
+    send(status, changePage(getChange(store, id), files, changeHash(files), listFolders(store), listWaiting(store), countSessions(store), frame(), problem));
   };
   if (!isAction) {
     getChange(store, id);
@@ -277,7 +295,7 @@ export async function startReview(store: Store, port: number): Promise<{ server:
       if (!known) console.error('Review page error:', error);
       if (res.headersSent) return res.destroy();
       const text = known ? error.message : 'Something went wrong. The terminal that runs "peekfile review" shows the details.';
-      const body = messagePage(error instanceof PeekError ? 'Not found' : 'That did not work', `<p>${show(text)}</p><p><a href="/">Back to waiting changes</a></p>`);
+      const body = messagePage(error instanceof PeekError ? 'Not found' : 'That did not work', `<p>${show(text)}</p><p><a href="/">Back to your projects</a></p>`);
       res.writeHead(error instanceof HttpError ? error.status : known ? 404 : 500, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' }).end(body);
     });
   });
