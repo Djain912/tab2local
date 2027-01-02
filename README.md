@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://github.com/Djain912/tab2local/actions/workflows/test.yml"><img src="https://github.com/Djain912/tab2local/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
   <a href="https://github.com/Djain912/tab2local/releases/latest"><img src="https://img.shields.io/github/v/release/Djain912/tab2local" alt="Newest release"></a>
+  <a href="https://www.npmjs.com/package/tab2local"><img src="https://img.shields.io/npm/v/tab2local" alt="Newest version on npm"></a>
   <a href="https://glama.ai/mcp/servers/Djain912/tab2local"><img src="https://glama.ai/mcp/servers/Djain912/tab2local/badges/score.svg" alt="Tab2Local on Glama, a directory of MCP servers"></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-24%2B-black" alt="Node.js 24 or later"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-black" alt="Apache 2.0 license"></a>
@@ -19,6 +20,7 @@
 
 <p align="center">
   <a href="https://djain912.github.io/tab2local/">Website</a> &nbsp;|&nbsp;
+  <a href="https://www.npmjs.com/package/tab2local">npm</a> &nbsp;|&nbsp;
   <a href="#quick-start">Quick start</a> &nbsp;|&nbsp;
   <a href="docs/GUIDE.md">Guide</a> &nbsp;|&nbsp;
   <a href="docs/THREAT_MODEL.md">Security</a>
@@ -41,15 +43,7 @@ https://github.com/user-attachments/assets/f012f925-01d0-4223-8dbd-5b1f7e11a59c
 
 ## How it works
 
-```mermaid
-flowchart LR
-  chat["AI chat<br>in a browser tab"] -- "reads files,<br>proposes a change" --> t2l
-  subgraph pc ["Your computer"]
-    t2l["Tab2Local"] --> you{"You approve"}
-    you -- yes --> files["Your files"]
-    you -- no --> nothing["Nothing changes"]
-  end
-```
+![An AI chat in a browser tab reads files and proposes a change. Tab2Local, on your computer, asks you to approve it. If you say yes, it changes your files. If you say no, nothing changes.](docs/how-it-works.svg)
 
 The part that talks to the AI does not contain the code that writes your files. Only the review page writes, and it is never on the internet.
 
