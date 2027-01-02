@@ -3,7 +3,7 @@
   "name": "io.github.Djain912/tab2local",
   "title": "Tab2Local",
   "description": "Lets AI chats read a project on your computer and propose changes. You approve each change.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "websiteUrl": "https://djain912.github.io/tab2local/",
   "repository": {
     "url": "https://github.com/Djain912/tab2local",
@@ -17,7 +17,7 @@
     {
       "registryType": "npm",
       "identifier": "tab2local",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "runtimeHint": "npx",
       "transport": { "type": "stdio" },
       "packageArguments": [{ "type": "positional", "value": "stdio" }]
