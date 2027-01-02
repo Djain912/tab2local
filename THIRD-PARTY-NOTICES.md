@@ -4,8 +4,8 @@
 
 The logo drawings in `site/index.html` and `src/http/logos.ts` were redrawn in one colour from two icon collections, both under the MIT License below.
 
-- [Lobe Icons](https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub: Gemini, Copilot, Meta AI, Z.ai, MiniMax, Doubao, Poe and HuggingChat.
-- [svgl](https://github.com/pheralb/svgl), Copyright (c) 2022 Pablo Hdez: Claude, ChatGPT, Grok, Mistral, Perplexity, DeepSeek, Qwen, Kimi and Manus.
+- [Lobe Icons](https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub: Gemini, Copilot, Meta AI, Z.ai, MiniMax, Doubao, Poe, HuggingChat, GitHub and Glama.
+- [svgl](https://github.com/pheralb/svgl), Copyright (c) 2022 Pablo Hdez: Claude, ChatGPT, Grok, Mistral, Perplexity, DeepSeek, Qwen, Kimi, Manus and npm.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -23,4 +23,4 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## Names and logos
 
-The names and logos of AI products belong to their owners. They show which chats Tab2Local can be used with. Their owners are not connected to Tab2Local and do not endorse it.
+The names and logos of AI products belong to their owners. They show which chats Tab2Local can be used with. The logos of GitHub, npm and Glama link to the pages of Tab2Local there. Their owners are not connected to Tab2Local and do not endorse it.
